@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Prayer & Qibla — v0.0.2 Simulator</title>
+  <title>Prayer & Qibla — v0.0.3 Simulator</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root {
@@ -61,9 +61,17 @@
     .schedule-drag-card {
       cursor: grab;
       touch-action: pan-y;
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      will-change: transform, opacity;
     }
     .schedule-drag-card:active {
+      cursor: grabbing;
+    }
+    .month-swipe-card {
+      cursor: grab;
+      touch-action: none;
+      will-change: transform, opacity;
+    }
+    .month-swipe-card:active {
       cursor: grabbing;
     }
   </style>
@@ -83,18 +91,14 @@
     </div>
 
     <!-- ==================== TAB 1: PRAYER VIEW ==================== -->
-    <div id="prayerTabContent" class="flex-1 overflow-y-auto px-5 pt-1.5 pb-3 space-y-3">
-      <!-- Clean Header Pill Bar (Location + Version 0.0.2) -->
+    <div id="prayerTabContent" class="flex-1 overflow-y-auto overflow-x-hidden px-5 pt-1.5 pb-3 space-y-3">
+      <!-- Clean Header Pill Bar (Location Only — No Version Pill) -->
       <div class="flex items-center justify-between">
         <div class="app-card flex items-center gap-1.5 px-3.5 py-1.5 rounded-full">
           <svg class="w-3.5 h-3.5" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
             <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/>
           </svg>
           <span id="cityPillText" class="text-xs font-semibold">Montreal, QC</span>
-        </div>
-
-        <div class="app-card px-3 py-1 rounded-full text-xs font-mono" style="color: var(--app-muted)">
-          v0.0.2
         </div>
       </div>
 
@@ -129,7 +133,7 @@
         </div>
       </div>
 
-      <!-- Date Scroller Bar (Click Date to Open Monthly Western / Hijri Calendar) -->
+      <!-- Date Scroller Bar (Click Date to Open Single-Month Calendar) -->
       <div class="app-card rounded-[18px] px-3 py-2 flex items-center justify-between">
         <button id="prevDayBtn" class="w-8 h-8 rounded-full hover:opacity-80 active:scale-95 transition flex items-center justify-center" style="background: var(--app-border)" title="Previous Day">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
@@ -157,10 +161,12 @@
         </button>
       </div>
 
-      <!-- Prayer Schedule List (With Checkmark Circles for 5 Prayers, No Checkmark on Sunrise) -->
-      <div id="scheduleSwipeCard" class="app-card schedule-drag-card rounded-[24px] p-2 space-y-1 relative overflow-hidden" title="Drag left or right on the prayers to change date">
-        <div id="scheduleList" class="space-y-1">
-          <!-- Populated dynamically -->
+      <!-- Prayer Schedule List (With Carousel Page-Slide Swiping Effect!) -->
+      <div class="relative overflow-hidden rounded-[24px]">
+        <div id="scheduleSwipeCard" class="app-card schedule-drag-card rounded-[24px] p-2 space-y-1 relative" title="Swipe left or right on the prayers to change date">
+          <div id="scheduleList" class="space-y-1">
+            <!-- Populated dynamically -->
+          </div>
         </div>
       </div>
 
@@ -172,38 +178,44 @@
       </div>
     </div>
 
-    <!-- ==================== MONTHLY CALENDAR MODAL OVERLAY (WESTERN & HIJRI) ==================== -->
-    <div id="calendarModal" class="hidden absolute inset-0 z-40 flex flex-col pt-12" style="background: var(--app-bg)">
+    <!-- ==================== SINGLE-MONTH CALENDAR MODAL OVERLAY (SWIPE UP / DOWN) ==================== -->
+    <div id="calendarModal" class="hidden absolute inset-0 z-40 flex flex-col pt-12 px-5" style="background: var(--app-bg)">
       <!-- Top Bar: Exit, Title, Today -->
-      <div class="px-5 pb-3 flex items-center justify-between">
-        <button id="closeCalendarBtn" class="app-card px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 hover:opacity-80 transition">
+      <div class="pb-3.5 flex items-center justify-between">
+        <button id="closeCalendarBtn" class="app-card px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 hover:opacity-80 transition">
           <span>✕</span>
           <span>Exit</span>
         </button>
         <span class="text-sm font-bold">Select Date</span>
-        <button id="calendarTodayBtn" class="px-3 py-1.5 rounded-full text-xs font-bold text-black hover:opacity-90 transition" style="background: var(--app-accent)">
+        <button id="calendarTodayBtn" class="px-3.5 py-1.5 rounded-full text-xs font-bold text-black hover:opacity-90 transition" style="background: var(--app-accent)">
           Today
         </button>
       </div>
 
       <!-- Western / Hijri Switcher -->
-      <div class="px-5 pb-3 grid grid-cols-2 gap-2">
-        <button id="calModeWesternBtn" class="py-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5">
+      <div class="pb-4 grid grid-cols-2 gap-2">
+        <button id="calModeWesternBtn" class="py-2.5 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5">
           <span>📅</span><span>Western Calendar</span>
         </button>
-        <button id="calModeHijriBtn" class="py-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5">
+        <button id="calModeHijriBtn" class="py-2.5 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5">
           <span>🌙</span><span>Hijri Calendar</span>
         </button>
       </div>
 
       <!-- Weekday Header (M T W T F S S) -->
-      <div class="px-7 pb-2 grid grid-cols-7 text-center text-xs font-bold" style="color: var(--app-muted)">
+      <div class="px-3 pb-2 grid grid-cols-7 text-center text-xs font-bold" style="color: var(--app-muted)">
         <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
       </div>
 
-      <!-- Scrollable Multi-Month List (Scroll Up / Down Across Months) -->
-      <div id="calendarMonthsScroll" class="flex-1 overflow-y-auto px-5 pb-8 space-y-4">
-        <!-- Populated dynamically -->
+      <!-- Single Month Container (Swipe Up / Down to Step Month-by-Month) -->
+      <div class="relative overflow-hidden rounded-[24px]">
+        <div id="singleMonthContainer" class="month-swipe-card">
+          <!-- Populated dynamically with ONLY the active month -->
+        </div>
+      </div>
+
+      <div class="mt-4 flex items-center justify-center gap-1.5 text-xs" style="color: var(--app-muted)">
+        <span>↕ Swipe up or down to change month</span>
       </div>
     </div>
 
@@ -346,7 +358,7 @@
       <!-- 4. Incremental Version / Build Footer -->
       <div class="text-center py-2 space-y-0.5">
         <div class="text-xs font-semibold">Prayer & Qibla</div>
-        <div class="text-xs font-mono" style="color: var(--app-muted)">Version 0.0.2 (Build 2)</div>
+        <div class="text-xs font-mono" style="color: var(--app-muted)">Version 0.0.3 (Build 3)</div>
       </div>
     </div>
 
@@ -393,8 +405,8 @@
     let accentHex = "#5CD6A6";
     let accentRgb = "92, 214, 166";
     let calendarMode = "western"; // "western" | "hijri"
+    let calMonthOffset = 0; // 0 = month of currently selected date
 
-    // Completion log: { "YYYY-MM-DD": Set(["Fajr", "Dhuhr", ...]) }
     const completedPrayers = {};
 
     function getDateKey(d) {
@@ -404,10 +416,9 @@
       return `${y}-${m}-${day}`;
     }
 
-    // Seed some sample completion on earlier days of the current week so the weekly tracker looks alive immediately
     (function seedCurrentWeekSample() {
       const now = new Date();
-      const weekday = now.getDay(); // 0=Sun..6=Sat
+      const weekday = now.getDay();
       const mondayOffset = (weekday + 6) % 7;
       for (let i = 0; i < mondayOffset; i++) {
         const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset + i, 12, 0, 0);
@@ -584,7 +595,7 @@
       const row = document.getElementById('weeklyTrackerRow');
       row.innerHTML = '';
       const symbols = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-      const weekday = targetDate.getDay(); // 0=Sun..6=Sat
+      const weekday = targetDate.getDay();
       const mondayOffset = (weekday + 6) % 7;
       const mondayDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() - mondayOffset, 12, 0, 0);
 
@@ -611,8 +622,9 @@
         `;
         btn.addEventListener('click', () => {
           const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0);
-          selectedOffsetDays = Math.round((dayDate - todayMid) / 86400000);
-          renderAll();
+          const targetOffset = Math.round((dayDate - todayMid) / 86400000);
+          const delta = targetOffset - selectedOffsetDays;
+          if (delta !== 0) stepDateWithAnimation(delta);
         });
         row.appendChild(btn);
       }
@@ -665,9 +677,7 @@
       const listEl = document.getElementById('scheduleList');
       listEl.innerHTML = '';
 
-      if (!completedPrayers[targetKey]) {
-        completedPrayers[targetKey] = new Set();
-      }
+      if (!completedPrayers[targetKey]) completedPrayers[targetKey] = new Set();
       const dayCompletedSet = completedPrayers[targetKey];
 
       schedule.forEach((item, idx) => {
@@ -751,8 +761,35 @@
       });
     }
 
-    // ==================== MONTHLY CALENDAR MODAL (WESTERN & HIJRI) ====================
-    function renderCalendarModal() {
+    // ==================== SINGLE-MONTH CALENDAR MODAL (SWIPE UP / DOWN) ====================
+    function buildHijriMonthsList(anchorDate) {
+      const list = [];
+      let currentGroup = null;
+      let anchorGroupIndex = 0;
+      const anchorKey = getDateKey(anchorDate);
+
+      for (let dOffset = -360; dOffset <= 360; dOffset++) {
+        const d = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() + dOffset, 12, 0, 0);
+        const hp = getHijriParts(d);
+        const groupKey = `${hp.monthName}-${hp.year}`;
+        if (!currentGroup || currentGroup.key !== groupKey) {
+          currentGroup = {
+            key: groupKey,
+            title: `${hp.monthName} ${hp.year} AH`,
+            subtitle: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+            days: []
+          };
+          list.push(currentGroup);
+        }
+        currentGroup.days.push({ date: d, hijriDay: hp.day, gregLabel: d.getDate() });
+        if (getDateKey(d) === anchorKey) {
+          anchorGroupIndex = list.length - 1;
+        }
+      }
+      return { list, anchorGroupIndex };
+    }
+
+    function renderSingleMonthCalendar() {
       const now = new Date();
       const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0);
       const selectedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + selectedOffsetDays, 12, 0, 0);
@@ -762,88 +799,64 @@
       const westBtn = document.getElementById('calModeWesternBtn');
       const hijriBtn = document.getElementById('calModeHijriBtn');
 
-      if (calendarMode === 'western') {
-        westBtn.style.background = accentHex;
-        westBtn.style.color = '#000';
-        westBtn.style.borderColor = accentHex;
-        hijriBtn.style.background = 'var(--app-card)';
-        hijriBtn.style.color = 'var(--app-text)';
-        hijriBtn.style.borderColor = 'var(--app-border)';
-      } else {
-        hijriBtn.style.background = accentHex;
-        hijriBtn.style.color = '#000';
-        hijriBtn.style.borderColor = accentHex;
-        westBtn.style.background = 'var(--app-card)';
-        westBtn.style.color = 'var(--app-text)';
-        westBtn.style.borderColor = 'var(--app-border)';
-      }
+      westBtn.style.background = calendarMode === 'western' ? accentHex : 'var(--app-card)';
+      westBtn.style.color = calendarMode === 'western' ? '#000' : 'var(--app-text)';
+      westBtn.style.borderColor = calendarMode === 'western' ? accentHex : 'var(--app-border)';
 
-      const container = document.getElementById('calendarMonthsScroll');
+      hijriBtn.style.background = calendarMode === 'hijri' ? accentHex : 'var(--app-card)';
+      hijriBtn.style.color = calendarMode === 'hijri' ? '#000' : 'var(--app-text)';
+      hijriBtn.style.borderColor = calendarMode === 'hijri' ? accentHex : 'var(--app-border)';
+
+      const container = document.getElementById('singleMonthContainer');
       container.innerHTML = '';
 
       if (calendarMode === 'western') {
-        // Render 12 months (-2 to +9 around current month)
-        for (let mOffset = -2; mOffset <= 9; mOffset++) {
-          const firstOfMonth = new Date(now.getFullYear(), now.getMonth() + mOffset, 1, 12, 0, 0);
-          const year = firstOfMonth.getFullYear();
-          const month = firstOfMonth.getMonth();
-          const monthTitle = firstOfMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-          const hijriSub = getHijriParts(firstOfMonth);
+        const firstOfMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + calMonthOffset, 1, 12, 0, 0);
+        const year = firstOfMonth.getFullYear();
+        const month = firstOfMonth.getMonth();
+        const monthTitle = firstOfMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        const hijriSub = getHijriParts(firstOfMonth);
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const leadingBlanks = (firstOfMonth.getDay() + 6) % 7;
 
-          const daysInMonth = new Date(year, month + 1, 0).getDate();
-          const leadingBlanks = (firstOfMonth.getDay() + 6) % 7;
-
-          const card = buildMonthCardDOM(monthTitle, `${hijriSub.monthName} ${hijriSub.year} AH`, leadingBlanks, daysInMonth, (dayNum) => {
-            const d = new Date(year, month, dayNum, 12, 0, 0);
-            const hParts = getHijriParts(d);
-            return { date: d, primaryLabel: dayNum, secondaryLabel: hParts.day };
-          }, selectedKey, todayKey, todayMid);
-
-          if (mOffset === 0) card.id = 'currentCalendarMonthCard';
-          container.appendChild(card);
-        }
+        const card = buildSingleMonthCardDOM(monthTitle, `${hijriSub.monthName} ${hijriSub.year} AH`, leadingBlanks, daysInMonth, (dayNum) => {
+          const d = new Date(year, month, dayNum, 12, 0, 0);
+          const hParts = getHijriParts(d);
+          return { date: d, primaryLabel: dayNum, secondaryLabel: hParts.day };
+        }, selectedKey, todayKey, todayMid);
+        container.appendChild(card);
       } else {
-        // Group consecutive days (-60 to +300) into exact Hijri Months (so Ramadan 1st is first day of Ramadan!)
-        const hijriMonths = [];
-        let currentGroup = null;
+        const { list, anchorGroupIndex } = buildHijriMonthsList(selectedDate);
+        const targetIdx = Math.max(0, Math.min(list.length - 1, anchorGroupIndex + calMonthOffset));
+        const hm = list[targetIdx];
+        const firstDate = hm.days[0].date;
+        const leadingBlanks = (firstDate.getDay() + 6) % 7;
 
-        for (let dOffset = -60; dOffset <= 300; dOffset++) {
-          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dOffset, 12, 0, 0);
-          const hp = getHijriParts(d);
-          const groupKey = `${hp.monthName}-${hp.year}`;
-          if (!currentGroup || currentGroup.key !== groupKey) {
-            currentGroup = {
-              key: groupKey,
-              title: `${hp.monthName} ${hp.year} AH`,
-              subtitle: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
-              days: []
-            };
-            hijriMonths.push(currentGroup);
-          }
-          currentGroup.days.push({ date: d, hijriDay: hp.day, gregLabel: d.getDate() });
-        }
-
-        hijriMonths.forEach((hm, idx) => {
-          const firstDate = hm.days[0].date;
-          const leadingBlanks = (firstDate.getDay() + 6) % 7;
-          const card = buildMonthCardDOM(hm.title, hm.subtitle, leadingBlanks, hm.days.length, (i) => {
-            const item = hm.days[i - 1];
-            return { date: item.date, primaryLabel: item.hijriDay, secondaryLabel: item.gregLabel };
-          }, selectedKey, todayKey, todayMid);
-
-          if (idx === 2) card.id = 'currentCalendarMonthCard';
-          container.appendChild(card);
-        });
+        const card = buildSingleMonthCardDOM(hm.title, hm.subtitle, leadingBlanks, hm.days.length, (i) => {
+          const item = hm.days[i - 1];
+          return { date: item.date, primaryLabel: item.hijriDay, secondaryLabel: item.gregLabel };
+        }, selectedKey, todayKey, todayMid);
+        container.appendChild(card);
       }
     }
 
-    function buildMonthCardDOM(title, subtitle, leadingBlanks, count, itemGetter, selectedKey, todayKey, todayMid) {
+    function buildSingleMonthCardDOM(title, subtitle, leadingBlanks, count, itemGetter, selectedKey, todayKey, todayMid) {
       const card = document.createElement('div');
-      card.className = "app-card rounded-[22px] p-4 space-y-3";
+      card.className = "app-card rounded-[24px] p-4 space-y-3.5";
       card.innerHTML = `
-        <div class="flex items-baseline justify-between px-1">
-          <span class="text-sm font-bold">${title}</span>
-          <span class="text-xs" style="color: var(--app-muted)">${subtitle}</span>
+        <div class="flex items-center justify-between px-1">
+          <div>
+            <div class="text-base font-bold">${title}</div>
+            <div class="text-xs" style="color: var(--app-muted)">${subtitle}</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="prevMonthBtn" class="w-8 h-8 rounded-full flex items-center justify-center hover:opacity-80 active:scale-95 transition" style="background: var(--app-border)" title="Previous Month">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+            </button>
+            <button id="nextMonthBtn" class="w-8 h-8 rounded-full flex items-center justify-center hover:opacity-80 active:scale-95 transition" style="background: var(--app-border)" title="Next Month">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+          </div>
         </div>
       `;
 
@@ -852,7 +865,7 @@
 
       for (let b = 0; b < leadingBlanks; b++) {
         const blank = document.createElement('div');
-        blank.className = "h-10";
+        blank.className = "h-11";
         grid.appendChild(blank);
       }
 
@@ -863,7 +876,7 @@
         const isTod = key === todayKey;
 
         const btn = document.createElement('button');
-        btn.className = "h-10 rounded-xl flex flex-col items-center justify-center transition hover:opacity-85";
+        btn.className = "h-11 rounded-xl flex flex-col items-center justify-center transition hover:opacity-85";
         if (isSel) {
           btn.style.background = accentHex;
           btn.style.color = '#000';
@@ -875,7 +888,7 @@
 
         btn.innerHTML = `
           <span class="text-xs font-bold leading-none">${info.primaryLabel}</span>
-          <span class="text-xs opacity-60 leading-none mt-0.5" style="font-size: 9px">${info.secondaryLabel}</span>
+          <span class="text-xs opacity-60 leading-none mt-1" style="font-size: 9px">${info.secondaryLabel}</span>
         `;
         btn.addEventListener('click', () => {
           selectedOffsetDays = Math.round((info.date - todayMid) / 86400000);
@@ -886,14 +899,85 @@
       }
 
       card.appendChild(grid);
+
+      setTimeout(() => {
+        const prevBtn = card.querySelector('#prevMonthBtn');
+        const nextBtn = card.querySelector('#nextMonthBtn');
+        if (prevBtn) prevBtn.addEventListener('click', (e) => { e.stopPropagation(); stepCalendarMonthAnimated(-1); });
+        if (nextBtn) nextBtn.addEventListener('click', (e) => { e.stopPropagation(); stepCalendarMonthAnimated(1); });
+      }, 0);
+
       return card;
     }
 
+    function stepCalendarMonthAnimated(delta) {
+      const container = document.getElementById('singleMonthContainer');
+      const exitY = delta > 0 ? -90 : 90;
+      const enterY = delta > 0 ? 90 : -90;
+
+      container.style.transition = 'transform 0.16s cubic-bezier(0.4, 0, 1, 1), opacity 0.16s ease';
+      container.style.transform = `translateY(${exitY}px)`;
+      container.style.opacity = '0';
+
+      setTimeout(() => {
+        calMonthOffset += delta;
+        renderSingleMonthCalendar();
+        container.style.transition = 'none';
+        container.style.transform = `translateY(${enterY}px)`;
+        container.style.opacity = '0';
+        void container.offsetWidth;
+        container.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease';
+        container.style.transform = 'translateY(0px)';
+        container.style.opacity = '1';
+      }, 150);
+    }
+
+    // Vertical Drag / Swipe Up or Down on the Single Month Card
+    const monthBox = document.getElementById('singleMonthContainer');
+    let calDragStartY = null;
+    let isDraggingMonth = false;
+
+    monthBox.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      calDragStartY = e.clientY;
+      isDraggingMonth = true;
+      monthBox.style.transition = 'none';
+      monthBox.setPointerCapture(e.pointerId);
+    });
+    monthBox.addEventListener('pointermove', (e) => {
+      if (!isDraggingMonth || calDragStartY === null) return;
+      const dy = e.clientY - calDragStartY;
+      monthBox.style.transform = `translateY(${dy * 0.55}px)`;
+    });
+    monthBox.addEventListener('pointerup', (e) => {
+      if (!isDraggingMonth || calDragStartY === null) return;
+      const dy = e.clientY - calDragStartY;
+      isDraggingMonth = false;
+      calDragStartY = null;
+      if (dy < -40) {
+        stepCalendarMonthAnimated(1); // Swipe Up -> Next Month
+      } else if (dy > 40) {
+        stepCalendarMonthAnimated(-1); // Swipe Down -> Previous Month
+      } else {
+        monthBox.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
+        monthBox.style.transform = 'translateY(0px)';
+      }
+    });
+
+    // Mouse Wheel Vertical Scroll on Single Month Card
+    let calWheelLock = false;
+    monthBox.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (calWheelLock || Math.abs(e.deltaY) < 12) return;
+      calWheelLock = true;
+      stepCalendarMonthAnimated(e.deltaY > 0 ? 1 : -1);
+      setTimeout(() => { calWheelLock = false; }, 320);
+    }, { passive: false });
+
     function openCalendarModal() {
+      calMonthOffset = 0; // Always open on the active month!
       document.getElementById('calendarModal').classList.remove('hidden');
-      renderCalendarModal();
-      const curr = document.getElementById('currentCalendarMonthCard');
-      if (curr) curr.scrollIntoView({ block: 'start' });
+      renderSingleMonthCalendar();
     }
 
     document.getElementById('openCalendarBtn').addEventListener('click', openCalendarModal);
@@ -908,34 +992,46 @@
     });
     document.getElementById('calModeWesternBtn').addEventListener('click', () => {
       calendarMode = 'western';
-      renderCalendarModal();
+      calMonthOffset = 0;
+      renderSingleMonthCalendar();
     });
     document.getElementById('calModeHijriBtn').addEventListener('click', () => {
       calendarMode = 'hijri';
-      renderCalendarModal();
+      calMonthOffset = 0;
+      renderSingleMonthCalendar();
     });
 
+    // ==================== PRONOUNCED CAROUSEL SWIPE EFFECT ON PRAYER TAB ====================
     function stepDateWithAnimation(deltaDays) {
       const card = document.getElementById('scheduleSwipeCard');
-      const exitX = deltaDays > 0 ? -28 : 28;
-      card.style.transform = `translateX(${exitX}px)`;
-      card.style.opacity = '0.5';
+      const exitX = deltaDays > 0 ? -320 : 320;
+      const enterX = deltaDays > 0 ? 320 : -320;
+
+      card.style.transition = 'transform 0.17s cubic-bezier(0.4, 0, 1, 1), opacity 0.17s ease';
+      card.style.transform = `translateX(${exitX}px) rotate(${deltaDays > 0 ? -3 : 3}deg)`;
+      card.style.opacity = '0';
+
       setTimeout(() => {
         selectedOffsetDays += deltaDays;
         renderAll();
-        card.style.transform = 'translateX(0px)';
+        card.style.transition = 'none';
+        card.style.transform = `translateX(${enterX}px)`;
+        card.style.opacity = '0';
+        void card.offsetWidth;
+        card.style.transition = 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease';
+        card.style.transform = 'translateX(0px) rotate(0deg)';
         card.style.opacity = '1';
-      }, 110);
+      }, 160);
     }
 
     document.getElementById('prevDayBtn').addEventListener('click', () => stepDateWithAnimation(-1));
     document.getElementById('nextDayBtn').addEventListener('click', () => stepDateWithAnimation(1));
     document.getElementById('todayResetPill').addEventListener('click', () => {
-      selectedOffsetDays = 0;
-      renderAll();
+      const delta = -selectedOffsetDays;
+      if (delta !== 0) stepDateWithAnimation(delta);
     });
 
-    // Direct Horizontal Drag / Swipe on Prayer Schedule List Card
+    // Direct 1:1 Horizontal Drag / Swipe on Prayer Schedule List Card
     const swipeCard = document.getElementById('scheduleSwipeCard');
     let dragStartX = null;
     let isDraggingCard = false;
@@ -944,13 +1040,15 @@
       if (e.target.closest('.prayer-check-btn')) return;
       dragStartX = e.clientX;
       isDraggingCard = true;
+      swipeCard.style.transition = 'none';
       swipeCard.setPointerCapture(e.pointerId);
     });
 
     swipeCard.addEventListener('pointermove', (e) => {
       if (!isDraggingCard || dragStartX === null) return;
       const dx = e.clientX - dragStartX;
-      swipeCard.style.transform = `translateX(${dx * 0.42}px)`;
+      const tilt = (dx / 35).toFixed(2);
+      swipeCard.style.transform = `translateX(${dx * 0.8}px) rotate(${tilt}deg)`;
     });
 
     swipeCard.addEventListener('pointerup', (e) => {
@@ -958,9 +1056,14 @@
       const dx = e.clientX - dragStartX;
       isDraggingCard = false;
       dragStartX = null;
-      if (dx < -40) stepDateWithAnimation(1);
-      else if (dx > 40) stepDateWithAnimation(-1);
-      else swipeCard.style.transform = 'translateX(0px)';
+      if (dx < -40) {
+        stepDateWithAnimation(1);
+      } else if (dx > 40) {
+        stepDateWithAnimation(-1);
+      } else {
+        swipeCard.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+        swipeCard.style.transform = 'translateX(0px) rotate(0deg)';
+      }
     });
 
     // Settings Controls

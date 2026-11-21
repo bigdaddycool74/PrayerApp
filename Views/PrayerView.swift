@@ -7,6 +7,7 @@ struct PrayerView: View {
     @Environment(\.colorScheme) private var systemScheme
 
     @State private var dragOffset: CGFloat = 0
+    @State private var swipeTransitionDirection: Int = 1 // 1 = forward (slide left), -1 = backward (slide right)
     @State private var isShowingCalendarPicker: Bool = false
 
     var body: some View {
@@ -22,7 +23,7 @@ struct PrayerView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
-                    headerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                    headerBar(card: card, primaryText: primaryText, border: border, accent: accent)
                     heroCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                     dateScrollerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                     scheduleListCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
@@ -42,9 +43,9 @@ struct PrayerView: View {
         }
     }
 
-    // MARK: - Top Header Bar
+    // MARK: - Top Header Bar (Location Pill Only — Version Number Moved exclusively to Settings)
 
-    private func headerBar(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
+    private func headerBar(card: Color, primaryText: Color, border: Color, accent: Color) -> some View {
         HStack {
             HStack(spacing: 6) {
                 Image(systemName: locationManager.isUsingFallback ? "location.slash.fill" : "location.fill")
@@ -61,14 +62,6 @@ struct PrayerView: View {
             .overlay(Capsule().stroke(border, lineWidth: 1))
 
             Spacer()
-
-            Text("v\(ThemeManager.appVersion)")
-                .font(.caption2.monospacedDigit().weight(.medium))
-                .foregroundStyle(secondaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(card, in: Capsule())
-                .overlay(Capsule().stroke(border, lineWidth: 1))
         }
     }
 
@@ -101,7 +94,6 @@ struct PrayerView: View {
                     .foregroundStyle(primaryText.opacity(0.35))
             }
 
-            // Progress bar across active prayer window
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -171,9 +163,7 @@ struct PrayerView: View {
     private func dateScrollerBar(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
         HStack(spacing: 12) {
             Button {
-                withAnimation(.snappy(duration: 0.22)) {
-                    prayerManager.stepDate(byDays: -1)
-                }
+                stepDateWithSlideEffect(byDays: -1)
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 14, weight: .bold))
@@ -204,7 +194,8 @@ struct PrayerView: View {
 
                     if !prayerManager.isViewingToday {
                         Button {
-                            withAnimation(.snappy(duration: 0.25)) {
+                            swipeTransitionDirection = prayerManager.selectedDate > Date() ? -1 : 1
+                            withAnimation(.snappy(duration: 0.28)) {
                                 prayerManager.resetToToday()
                             }
                         } label: {
@@ -232,14 +223,12 @@ struct PrayerView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .offset(x: dragOffset * 0.2)
+            .offset(x: dragOffset * 0.25)
 
             Spacer()
 
             Button {
-                withAnimation(.snappy(duration: 0.22)) {
-                    prayerManager.stepDate(byDays: 1)
-                }
+                stepDateWithSlideEffect(byDays: 1)
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .bold))
@@ -259,7 +248,7 @@ struct PrayerView: View {
         .gesture(horizontalDateSwipeGesture)
     }
 
-    // MARK: - Prayer Schedule List (Checkmark Circles for 5 Prayers, No Checkmark on Sunrise)
+    // MARK: - Prayer Schedule List (With Carousel Page-Slide Swipe Animation)
 
     private func scheduleListCard(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
         VStack(spacing: 6) {
@@ -268,33 +257,53 @@ struct PrayerView: View {
             }
         }
         .padding(10)
-        .offset(x: dragOffset)
         .background(card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
+        .id(prayerManager.dateKey(for: prayerManager.selectedDate))
+        .offset(x: dragOffset)
+        .rotation3DEffect(
+            .degrees(Double(dragOffset / 28)),
+            axis: (x: 0, y: 1, z: 0)
+        )
+        .transition(
+            .asymmetric(
+                insertion: .move(edge: swipeTransitionDirection > 0 ? .trailing : .leading).combined(with: .opacity),
+                removal: .move(edge: swipeTransitionDirection > 0 ? .leading : .trailing).combined(with: .opacity)
+            )
+        )
         .contentShape(Rectangle())
         .gesture(horizontalDateSwipeGesture)
         .sensoryFeedback(.selection, trigger: prayerManager.selectedDate)
     }
 
+    private func stepDateWithSlideEffect(byDays days: Int) {
+        swipeTransitionDirection = days > 0 ? 1 : -1
+        withAnimation(.snappy(duration: 0.28, extraBounce: 0.04)) {
+            dragOffset = 0
+            prayerManager.stepDate(byDays: days)
+        }
+    }
+
     private var horizontalDateSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 16)
+        DragGesture(minimumDistance: 14)
             .onChanged { value in
                 if abs(value.translation.width) > abs(value.translation.height) {
-                    dragOffset = value.translation.width * 0.45
+                    dragOffset = value.translation.width * 0.75
                 }
             }
             .onEnded { value in
-                withAnimation(.snappy(duration: 0.24)) {
-                    if value.translation.width < -45 {
-                        prayerManager.stepDate(byDays: 1)
-                    } else if value.translation.width > 45 {
-                        prayerManager.stepDate(byDays: -1)
+                if value.translation.width < -45 {
+                    stepDateWithSlideEffect(byDays: 1)
+                } else if value.translation.width > 45 {
+                    stepDateWithSlideEffect(byDays: -1)
+                } else {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        dragOffset = 0
                     }
-                    dragOffset = 0
                 }
             }
     }
@@ -304,7 +313,6 @@ struct PrayerView: View {
         let isCompleted = prayerManager.isPrayerCompleted(item.slot)
 
         return HStack(spacing: 12) {
-            // Left Checkmark Circle for the 5 Obligatory Prayers (Omitted for Sunrise)
             if item.slot.isObligatoryPrayer {
                 Button {
                     withAnimation(.snappy(duration: 0.2)) {
@@ -332,7 +340,6 @@ struct PrayerView: View {
                 .buttonStyle(.plain)
                 .sensoryFeedback(.impact(weight: .light), trigger: isCompleted)
             } else {
-                // Sunrise spacer icon (not a prayer, no checkmark)
                 Image(systemName: "sun.horizon.fill")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(secondaryText.opacity(0.5))
@@ -408,17 +415,16 @@ struct PrayerView: View {
             HStack(spacing: 0) {
                 ForEach(weekItems) { dayItem in
                     Button {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            prayerManager.selectedDate = dayItem.date
+                        let delta = prayerManager.gregorianCalendar.dateComponents([.day], from: prayerManager.selectedDate, to: dayItem.date).day ?? 0
+                        if delta != 0 {
+                            stepDateWithSlideEffect(byDays: delta)
                         }
                     } label: {
                         ZStack {
-                            // Background circular track
                             Circle()
                                 .stroke(primaryText.opacity(0.10), lineWidth: 3.5)
                                 .frame(width: 36, height: 36)
 
-                            // Proportional completion progress arc (0/5 .. 5/5)
                             if dayItem.completedCount > 0 {
                                 Circle()
                                     .trim(from: 0, to: dayItem.progressFraction)
@@ -430,7 +436,6 @@ struct PrayerView: View {
                                     .rotationEffect(.degrees(-90))
                             }
 
-                            // Day initial (M, T, W, T, F, S, S)
                             Text(dayItem.shortDaySymbol)
                                 .font(.system(size: 12, weight: dayItem.isSelected || dayItem.isToday ? .heavy : .semibold, design: .rounded))
                                 .foregroundStyle(

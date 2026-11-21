@@ -14,10 +14,12 @@ struct CalendarPickerView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var calendarSystem: CalendarDisplaySystem = .western
-    @State private var anchorMonthOffset: Int = 0
+    /// Offset in months from the month of `prayerManager.selectedDate` (0 = current month).
+    @State private var monthOffset: Int = 0
+    @State private var verticalDragOffset: CGFloat = 0
+    @State private var slideDirection: Int = 1 // 1 = up (next month), -1 = down (prev month)
 
     private let weekdayHeaders = ["M", "T", "W", "T", "F", "S", "S"]
-    private let monthRange = Array(-12...24)
 
     private var activeCalendar: Calendar {
         switch calendarSystem {
@@ -39,7 +41,7 @@ struct CalendarPickerView: View {
         ZStack {
             bg.ignoresSafeArea()
 
-            VStack(spacing: 14) {
+            VStack(spacing: 18) {
                 // Top Modal Header: Exit Button, Title, Today Reset
                 HStack {
                     Button {
@@ -86,8 +88,9 @@ struct CalendarPickerView: View {
                     ForEach(CalendarDisplaySystem.allCases) { mode in
                         let isSelected = calendarSystem == mode
                         Button {
-                            withAnimation(.snappy(duration: 0.22)) {
+                            withAnimation(.snappy(duration: 0.24)) {
                                 calendarSystem = mode
+                                monthOffset = 0
                             }
                         } label: {
                             HStack(spacing: 6) {
@@ -122,46 +125,72 @@ struct CalendarPickerView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 4)
+                .padding(.horizontal, 28)
 
-                // Vertical Scrollable Multi-Month List
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: false) {
-                        LazyVStack(spacing: 20) {
-                            ForEach(monthRange, id: \.self) { offset in
-                                if let monthStart = monthStartDate(forOffset: offset) {
-                                    monthCard(
-                                        for: monthStart,
-                                        card: card,
-                                        primaryText: primaryText,
-                                        secondaryText: secondaryText,
-                                        border: border,
-                                        accent: accent
-                                    )
-                                    .id(offset)
+                // Single Active Month View (Swipe Up / Down to Step Through Months)
+                if let monthStart = monthStartDate(forOffset: monthOffset) {
+                    singleMonthCard(
+                        for: monthStart,
+                        card: card,
+                        primaryText: primaryText,
+                        secondaryText: secondaryText,
+                        border: border,
+                        accent: accent
+                    )
+                    .id("\(calendarSystem.rawValue)-\(monthOffset)")
+                    .offset(y: verticalDragOffset)
+                    .transition(
+                        .asymmetric(
+                            insertion: .move(edge: slideDirection > 0 ? .bottom : .top).combined(with: .opacity),
+                            removal: .move(edge: slideDirection > 0 ? .top : .bottom).combined(with: .opacity)
+                        )
+                    )
+                    .padding(.horizontal, 20)
+                    .gesture(
+                        DragGesture(minimumDistance: 16)
+                            .onChanged { value in
+                                verticalDragOffset = value.translation.height * 0.45
+                            }
+                            .onEnded { value in
+                                if value.translation.height < -40 {
+                                    stepMonth(by: 1)
+                                } else if value.translation.height > 40 {
+                                    stepMonth(by: -1)
+                                } else {
+                                    withAnimation(.snappy(duration: 0.2)) {
+                                        verticalDragOffset = 0
+                                    }
                                 }
                             }
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 32)
-                    }
-                    .onAppear {
-                        proxy.scrollTo(0, anchor: .top)
-                    }
-                    .onChange(of: calendarSystem) { _, _ in
-                        withAnimation {
-                            proxy.scrollTo(0, anchor: .top)
-                        }
-                    }
+                    )
                 }
+
+                // Subtle hint for vertical month swiping
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up.and.down")
+                        .font(.caption2)
+                    Text("Swipe up or down to browse months")
+                        .font(.caption2)
+                }
+                .foregroundStyle(secondaryText.opacity(0.75))
+
+                Spacer(minLength: 0)
             }
+        }
+        .sensoryFeedback(.selection, trigger: monthOffset)
+    }
+
+    private func stepMonth(by delta: Int) {
+        slideDirection = delta
+        withAnimation(.snappy(duration: 0.28)) {
+            verticalDragOffset = 0
+            monthOffset += delta
         }
     }
 
-    // MARK: - Month Card Rendering
+    // MARK: - Single Month Card Rendering
 
-    private func monthCard(
+    private func singleMonthCard(
         for monthStart: Date,
         card: Color,
         primaryText: Color,
@@ -172,25 +201,52 @@ struct CalendarPickerView: View {
         let days = generateDaysInMonth(for: monthStart)
         let leadingEmptySlots = leadingWeekdayOffset(for: monthStart)
 
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(primaryMonthTitle(for: monthStart))
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(primaryText)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(primaryMonthTitle(for: monthStart))
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(primaryText)
+
+                    Text(secondaryMonthSubtitle(for: monthStart))
+                        .font(.caption)
+                        .foregroundStyle(secondaryText)
+                }
 
                 Spacer()
 
-                Text(secondaryMonthSubtitle(for: monthStart))
-                    .font(.caption)
-                    .foregroundStyle(secondaryText)
+                // Up / Down Month Stepper Buttons
+                HStack(spacing: 8) {
+                    Button {
+                        stepMonth(by: -1)
+                    } label: {
+                        Image(systemName: "chevron.up")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(primaryText)
+                            .frame(width: 34, height: 34)
+                            .background(primaryText.opacity(0.06), in: Circle())
+                    }
+                    .accessibilityLabel("Previous Month")
+
+                    Button {
+                        stepMonth(by: 1)
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(primaryText)
+                            .frame(width: 34, height: 34)
+                            .background(primaryText.opacity(0.06), in: Circle())
+                    }
+                    .accessibilityLabel("Next Month")
+                }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
 
             let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
-            LazyVGrid(columns: columns, spacing: 8) {
+            LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(0..<leadingEmptySlots, id: \.self) { _ in
                     Color.clear
-                        .frame(height: 44)
+                        .frame(height: 46)
                 }
 
                 ForEach(days, id: \.self) { dayDate in
@@ -203,10 +259,10 @@ struct CalendarPickerView: View {
                 }
             }
         }
-        .padding(16)
-        .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(18)
+        .background(card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
     }
@@ -229,7 +285,7 @@ struct CalendarPickerView: View {
             }
             dismiss()
         } label: {
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 Text("\(primaryDayNum)")
                     .font(.subheadline.weight(isSelected || isToday ? .bold : .medium))
                     .foregroundStyle(
@@ -244,7 +300,7 @@ struct CalendarPickerView: View {
                     )
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 44)
+            .frame(height: 46)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(
@@ -272,7 +328,6 @@ struct CalendarPickerView: View {
 
     private func leadingWeekdayOffset(for monthStart: Date) -> Int {
         let weekday = activeCalendar.component(.weekday, from: monthStart)
-        // Sunday=1..Saturday=7 -> Monday=0..Sunday=6
         return (weekday + 5) % 7
     }
 
@@ -297,7 +352,7 @@ struct CalendarPickerView: View {
         let secondaryCal = (calendarSystem == .western) ? prayerManager.hijriCalendar : prayerManager.gregorianCalendar
         formatter.calendar = secondaryCal
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = calendarSystem == .western ? "MMM yyyy 'AH'" : "MMM yyyy"
+        formatter.dateFormat = calendarSystem == .western ? "MMMM yyyy 'AH'" : "MMMM yyyy"
         return formatter.string(from: monthStart)
     }
 }
