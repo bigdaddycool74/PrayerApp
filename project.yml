@@ -1,6 +1,6 @@
-name: PillarsPrayer
+name: PrayerAndQibla
 options:
-  bundleIdPrefix: com.pillars.prayer
+  bundleIdPrefix: com.prayerqibla.app
   deploymentTarget:
     iOS: "17.0"
   xcodeVersion: "15.0"
@@ -12,7 +12,7 @@ packages:
     from: 1.4.0
 
 targets:
-  PillarsPrayer:
+  PrayerAndQibla:
     type: application
     platform: iOS
     deploymentTarget: "17.0"
@@ -26,9 +26,9 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Pillars Prayer
-        CFBundleShortVersionString: "0.0.1"
-        CFBundleVersion: "1"
+        CFBundleDisplayName: "Prayer & Qibla"
+        CFBundleShortVersionString: "0.0.2"
+        CFBundleVersion: "2"
         UILaunchScreen:
           UIColorName: ""
         UISupportedInterfaceOrientations:
@@ -37,10 +37,10 @@ targets:
     settings:
       base:
         SWIFT_VERSION: "5.9"
-        PRODUCT_BUNDLE_IDENTIFIER: com.pillars.prayer.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.prayerqibla.app
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.0.1"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.0.2"
+        CURRENT_PROJECT_VERSION: "2"
     dependencies:
       - package: Adhan
         product: Adhan

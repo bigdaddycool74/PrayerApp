@@ -262,7 +262,7 @@ struct SettingsView: View {
 
                     // 4. Version / Build Footer
                     VStack(spacing: 4) {
-                        Text("Pillars Prayer & Qibla")
+                        Text("Prayer & Qibla")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(primaryText.opacity(0.75))
 

@@ -13,6 +13,11 @@ enum PrayerSlot: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// Only the 5 obligatory daily prayers can be checked off (Sunrise is excluded).
+    var isObligatoryPrayer: Bool {
+        self != .sunrise
+    }
+
     var arabicName: String {
         switch self {
         case .fajr: return "الفجر"
@@ -97,8 +102,23 @@ struct ScheduledPrayerItem: Identifiable, Equatable {
     var id: String { slot.id }
 }
 
+/// Single day model for the bottom 7-day weekly prayer completion tracker (M T W T F S S).
+struct WeekDayTrackerItem: Identifiable, Equatable {
+    let id: String
+    let date: Date
+    let shortDaySymbol: String
+    let completedCount: Int
+    let isSelected: Bool
+    let isToday: Bool
+
+    var progressFraction: Double {
+        Double(completedCount) / 5.0
+    }
+}
+
 /// Observable engine wrapping `Adhan` for offline prayer schedule calculations,
-/// active/next prayer tracking, live countdowns, and unlimited Gregorian + Hijri date navigation.
+/// active/next prayer tracking, live countdowns, unlimited Gregorian + Hijri date navigation,
+/// and daily/weekly prayer completion tracking.
 @MainActor
 final class PrayerManager: ObservableObject {
     // MARK: - Published State
@@ -136,18 +156,38 @@ final class PrayerManager: ObservableObject {
     /// Progress (0.0...1.0) through the current prayer window.
     @Published private(set) var activeWindowProgress: Double = 0.5
 
+    /// Dictionary mapping "yyyy-MM-dd" -> array of completed PrayerSlot rawValues.
+    @Published private(set) var completedLog: [String: Set<String>] = [:]
+
     // MARK: - Private State
 
+    private let storageKey = "prayer_completion_log_v1"
     private var coordinates = Coordinates(latitude: 45.5017, longitude: -73.5673)
     private var timerCancellable: AnyCancellable?
-    private let gregorianCalendar = Calendar(identifier: .gregorian)
-    private let hijriCalendar = Calendar(identifier: .islamicUmmAlQura)
+    let gregorianCalendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2 // Monday first (M T W T F S S)
+        return cal
+    }()
+    let hijriCalendar: Calendar = {
+        var cal = Calendar(identifier: .islamicUmmAlQura)
+        cal.firstWeekday = 2
+        return cal
+    }()
 
     // MARK: - Formatters
 
     private lazy var timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "h:mm a"
+        return formatter
+    }()
+
+    private lazy var dayKeyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = gregorianCalendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }()
 
@@ -169,6 +209,7 @@ final class PrayerManager: ObservableObject {
     // MARK: - Initialization
 
     init() {
+        loadCompletionLog()
         recalculateAll()
         startLiveCountdownTimer()
     }
@@ -197,12 +238,12 @@ final class PrayerManager: ObservableObject {
         gregorianCalendar.isDateInToday(selectedDate)
     }
 
-    /// Formatted Gregorian date string (e.g., "Thu, Nov 12, 2026").
+    /// Formatted Gregorian date string (e.g., "Sat, Nov 21, 2026").
     var formattedGregorianDate: String {
         gregorianDateFormatter.string(from: selectedDate)
     }
 
-    /// Formatted Umm al-Qura Hijri date string (e.g., "2 Jumada al-Thani 1448 AH").
+    /// Formatted Umm al-Qura Hijri date string (e.g., "11 Jumada al-Thani 1448 AH").
     var formattedHijriDate: String {
         hijriDateFormatter.string(from: selectedDate)
     }
@@ -210,6 +251,81 @@ final class PrayerManager: ObservableObject {
     /// Formats a prayer `Date` to local short time (e.g. "5:18 AM").
     func formattedTime(_ date: Date) -> String {
         timeFormatter.string(from: date)
+    }
+
+    // MARK: - Prayer Completion Tracking (5 Daily Prayers)
+
+    func dateKey(for date: Date) -> String {
+        dayKeyFormatter.string(from: date)
+    }
+
+    func isPrayerCompleted(_ slot: PrayerSlot, on date: Date? = nil) -> Bool {
+        guard slot.isObligatoryPrayer else { return false }
+        let key = dateKey(for: date ?? selectedDate)
+        return completedLog[key]?.contains(slot.rawValue) ?? false
+    }
+
+    func togglePrayerCompletion(_ slot: PrayerSlot, on date: Date? = nil) {
+        guard slot.isObligatoryPrayer else { return }
+        let key = dateKey(for: date ?? selectedDate)
+        var set = completedLog[key] ?? []
+        if set.contains(slot.rawValue) {
+            set.remove(slot.rawValue)
+        } else {
+            set.insert(slot.rawValue)
+        }
+        completedLog[key] = set
+        saveCompletionLog()
+    }
+
+    func completedCount(on date: Date) -> Int {
+        let key = dateKey(for: date)
+        return completedLog[key]?.count ?? 0
+    }
+
+    /// Generates the 7-day tracker array (M, T, W, T, F, S, S) for the week containing `selectedDate`.
+    var currentWeekTrackerItems: [WeekDayTrackerItem] {
+        let symbols = ["M", "T", "W", "T", "F", "S", "S"]
+        let weekday = gregorianCalendar.component(.weekday, from: selectedDate)
+        // Convert Sunday=1..Saturday=7 to Monday=0..Sunday=6 offset
+        let mondayOffset = (weekday + 5) % 7
+        guard let mondayDate = gregorianCalendar.date(byAdding: .day, value: -mondayOffset, to: gregorianCalendar.startOfDay(for: selectedDate)) else {
+            return []
+        }
+
+        return (0..<7).compactMap { index in
+            guard let dayDate = gregorianCalendar.date(byAdding: .day, value: index, to: mondayDate) else {
+                return nil
+            }
+            let key = dateKey(for: dayDate)
+            return WeekDayTrackerItem(
+                id: key,
+                date: dayDate,
+                shortDaySymbol: symbols[index],
+                completedCount: completedCount(on: dayDate),
+                isSelected: gregorianCalendar.isDate(dayDate, inSameDayAs: selectedDate),
+                isToday: gregorianCalendar.isDateInToday(dayDate)
+            )
+        }
+    }
+
+    private func loadCompletionLog() {
+        guard let raw = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: [String]] else {
+            return
+        }
+        var parsed: [String: Set<String>] = [:]
+        for (k, v) in raw {
+            parsed[k] = Set(v)
+        }
+        completedLog = parsed
+    }
+
+    private func saveCompletionLog() {
+        var serializable: [String: [String]] = [:]
+        for (k, v) in completedLog {
+            serializable[k] = Array(v)
+        }
+        UserDefaults.standard.set(serializable, forKey: storageKey)
     }
 
     // MARK: - Calculation Core
@@ -263,14 +379,12 @@ final class PrayerManager: ObservableObject {
         let currentAdhan = todayTimes.currentPrayer(at: now)
         let nextAdhan = todayTimes.nextPrayer(at: now)
 
-        // Determine current active prayer (if before Fajr today, yesterday's Isha is still active)
         if let currentAdhan, let slot = PrayerSlot(from: currentAdhan) {
             currentActivePrayer = slot
         } else {
             currentActivePrayer = .isha
         }
 
-        // Determine next prayer and its exact timestamp (if after Isha today, tomorrow's Fajr is next)
         var windowStart: Date = todayTimes.isha
         if let currentAdhan {
             windowStart = todayTimes.time(for: currentAdhan)
@@ -288,7 +402,6 @@ final class PrayerManager: ObservableObject {
             nextPrayerTimestamp = tomorrowTimes.fajr
         }
 
-        // Compute remaining hours & minutes
         let remainingSeconds = max(0, Int(nextPrayerTimestamp.timeIntervalSince(now)))
         let hours = remainingSeconds / 3600
         let minutes = (remainingSeconds % 3600) / 60

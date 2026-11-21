@@ -7,6 +7,7 @@ struct PrayerView: View {
     @Environment(\.colorScheme) private var systemScheme
 
     @State private var dragOffset: CGFloat = 0
+    @State private var isShowingCalendarPicker: Bool = false
 
     var body: some View {
         let bg = themeManager.backgroundColor(systemScheme: systemScheme)
@@ -20,21 +21,28 @@ struct PrayerView: View {
             bg.ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
+                VStack(spacing: 16) {
                     headerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                     heroCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                     dateScrollerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                     scheduleListCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
-                    calculationFooter(secondaryText: secondaryText)
+                    weeklyCompletionTrackerCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
                 .padding(.bottom, 32)
             }
         }
+        .sheet(isPresented: $isShowingCalendarPicker) {
+            CalendarPickerView()
+                .environmentObject(prayerManager)
+                .environmentObject(themeManager)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
     }
 
-    // MARK: - Top Header Bar (Clean Location + Active Method Badge)
+    // MARK: - Top Header Bar
 
     private func headerBar(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
         HStack {
@@ -158,7 +166,7 @@ struct PrayerView: View {
         )
     }
 
-    // MARK: - Date Scroller Bar (Left/Right chevrons + Clickable Today Reset Pill)
+    // MARK: - Date Scroller Bar (Click Date to Open Monthly Western/Hijri Calendar Picker)
 
     private func dateScrollerBar(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
         HStack(spacing: 12) {
@@ -179,9 +187,20 @@ struct PrayerView: View {
 
             VStack(spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(prayerManager.formattedGregorianDate)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(primaryText)
+                    Button {
+                        isShowingCalendarPicker = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(prayerManager.formattedGregorianDate)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(primaryText)
+
+                            Image(systemName: "calendar")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(accent)
+                        }
+                    }
+                    .buttonStyle(.plain)
 
                     if !prayerManager.isViewingToday {
                         Button {
@@ -204,9 +223,14 @@ struct PrayerView: View {
                     }
                 }
 
-                Text(prayerManager.formattedHijriDate)
-                    .font(.caption)
-                    .foregroundStyle(secondaryText)
+                Button {
+                    isShowingCalendarPicker = true
+                } label: {
+                    Text(prayerManager.formattedHijriDate)
+                        .font(.caption)
+                        .foregroundStyle(secondaryText)
+                }
+                .buttonStyle(.plain)
             }
             .offset(x: dragOffset * 0.2)
 
@@ -235,7 +259,7 @@ struct PrayerView: View {
         .gesture(horizontalDateSwipeGesture)
     }
 
-    // MARK: - Prayer Schedule List (Swipe Left or Right Directly on Prayers to Change Date)
+    // MARK: - Prayer Schedule List (Checkmark Circles for 5 Prayers, No Checkmark on Sunrise)
 
     private func scheduleListCard(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
         VStack(spacing: 6) {
@@ -259,7 +283,6 @@ struct PrayerView: View {
     private var horizontalDateSwipeGesture: some Gesture {
         DragGesture(minimumDistance: 16)
             .onChanged { value in
-                // Smooth horizontal resistance while swiping across the prayer list
                 if abs(value.translation.width) > abs(value.translation.height) {
                     dragOffset = value.translation.width * 0.45
                 }
@@ -278,21 +301,49 @@ struct PrayerView: View {
 
     private func prayerRow(for item: ScheduledPrayerItem, primaryText: Color, secondaryText: Color, accent: Color) -> some View {
         let isHighlighted = item.isCurrent || item.isNext
+        let isCompleted = prayerManager.isPrayerCompleted(item.slot)
 
-        return HStack(spacing: 14) {
-            Image(systemName: item.slot.systemIcon)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(
-                    item.isCurrent ? accent :
-                    item.isNext ? primaryText : secondaryText
-                )
-                .frame(width: 26)
+        return HStack(spacing: 12) {
+            // Left Checkmark Circle for the 5 Obligatory Prayers (Omitted for Sunrise)
+            if item.slot.isObligatoryPrayer {
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        prayerManager.togglePrayerCompletion(item.slot)
+                    }
+                } label: {
+                    ZStack {
+                        Circle()
+                            .stroke(isCompleted ? accent : secondaryText.opacity(0.45), lineWidth: 1.8)
+                            .frame(width: 22, height: 22)
+
+                        if isCompleted {
+                            Circle()
+                                .fill(accent)
+                                .frame(width: 22, height: 22)
+
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .black))
+                                .foregroundStyle(.black)
+                        }
+                    }
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.impact(weight: .light), trigger: isCompleted)
+            } else {
+                // Sunrise spacer icon (not a prayer, no checkmark)
+                Image(systemName: "sun.horizon.fill")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(secondaryText.opacity(0.5))
+                    .frame(width: 28, height: 28)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(item.slot.rawValue)
                         .font(.body.weight(isHighlighted ? .semibold : .regular))
-                        .foregroundStyle(isHighlighted ? primaryText : primaryText.opacity(0.8))
+                        .foregroundStyle(isHighlighted ? primaryText : primaryText.opacity(0.82))
 
                     if item.isCurrent {
                         Text("NOW")
@@ -323,8 +374,8 @@ struct PrayerView: View {
                     item.isNext ? primaryText : secondaryText
                 )
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 15)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(
@@ -342,17 +393,65 @@ struct PrayerView: View {
         )
     }
 
-    // MARK: - Calculation Footer
+    // MARK: - Bottom Weekly Prayer Completion Tracker (M T W T F S S Rings)
 
-    private func calculationFooter(secondaryText: Color) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "hand.draw.fill")
-                .font(.caption2)
-            Text("Swipe left or right on the prayers to change date • \(prayerManager.authority.shortLabel)")
-                .font(.caption2)
+    private func weeklyCompletionTrackerCard(
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let weekItems = prayerManager.currentWeekTrackerItems
+
+        return VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                ForEach(weekItems) { dayItem in
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            prayerManager.selectedDate = dayItem.date
+                        }
+                    } label: {
+                        ZStack {
+                            // Background circular track
+                            Circle()
+                                .stroke(primaryText.opacity(0.10), lineWidth: 3.5)
+                                .frame(width: 36, height: 36)
+
+                            // Proportional completion progress arc (0/5 .. 5/5)
+                            if dayItem.completedCount > 0 {
+                                Circle()
+                                    .trim(from: 0, to: dayItem.progressFraction)
+                                    .stroke(
+                                        accent,
+                                        style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                                    )
+                                    .frame(width: 36, height: 36)
+                                    .rotationEffect(.degrees(-90))
+                            }
+
+                            // Day initial (M, T, W, T, F, S, S)
+                            Text(dayItem.shortDaySymbol)
+                                .font(.system(size: 12, weight: dayItem.isSelected || dayItem.isToday ? .heavy : .semibold, design: .rounded))
+                                .foregroundStyle(
+                                    dayItem.isSelected ? accent :
+                                    dayItem.completedCount == 5 ? accent : primaryText.opacity(0.8)
+                                )
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 2)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
-        .foregroundStyle(secondaryText.opacity(0.75))
-        .padding(.top, 2)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(border, lineWidth: 1)
+        )
     }
 }
 
