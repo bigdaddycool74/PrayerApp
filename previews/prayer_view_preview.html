@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Prayer & Qibla — v0.0.3 Simulator</title>
+  <title>Prayer & Qibla — v0.0.4 All-in-One Simulator</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root {
@@ -30,7 +30,7 @@
     }
     .phone-frame {
       width: 393px;
-      height: 844px;
+      height: 852px;
       background: var(--app-bg);
       color: var(--app-text);
       border-radius: 52px;
@@ -74,14 +74,40 @@
     .month-swipe-card:active {
       cursor: grabbing;
     }
+    @keyframes pulseHighlight {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(var(--app-accent-rgb), 0); }
+      50% { box-shadow: 0 0 0 6px rgba(var(--app-accent-rgb), 0.38); }
+    }
+    .highlight-pulse {
+      animation: pulseHighlight 1.1s ease-in-out 3;
+      border-color: var(--app-accent) !important;
+      border-width: 2px !important;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] flex flex-col items-center justify-center p-4">
 
+  <!-- Top Simulator Test Controls Bar -->
+  <div class="mb-3.5 flex flex-wrap items-center gap-2.5 bg-[#11151B] border border-white/10 px-4 py-2 rounded-full text-xs text-white/85 shadow-lg">
+    <span class="font-semibold text-[#5CD6A6] uppercase tracking-wider">iPhone 15 Pro Simulator</span>
+    <span class="text-white/20">|</span>
+    <button id="simulateAlertBtn" class="bg-[#E5E7EB] hover:bg-white text-black font-semibold px-3.5 py-1.5 rounded-full transition flex items-center gap-1.5 shadow-sm active:scale-95">
+      <span>🔊</span>
+      <span>Simulate Prayer Alert (29s Mishary Adhan)</span>
+    </button>
+    <button id="stopAudioBtn" class="hidden bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-400/30 font-semibold px-3 py-1.5 rounded-full transition flex items-center gap-1">
+      <span>⏹</span>
+      <span id="audioTimerText">Stop Adhan (0:29)</span>
+    </button>
+  </div>
+
+  <!-- Hidden Audio Player for 29-Second Mishary Rashid Al-Afasy Adhan -->
+  <audio id="adhanAudioPlayer" src="mishary_adhan_preview.mp3" preload="auto"></audio>
+
   <!-- iPhone 15 Pro Frame -->
   <div id="phoneFrame" class="phone-frame">
     <!-- iOS Status Bar & Dynamic Island -->
-    <div class="pt-3.5 px-8 pb-2 flex items-center justify-between text-xs font-semibold tracking-tight">
+    <div class="pt-3.5 px-8 pb-2 flex items-center justify-between text-xs font-semibold tracking-tight z-30">
       <span>9:41</span>
       <div class="w-28 h-7 bg-black rounded-full border border-white/10"></div>
       <div class="flex items-center gap-1.5">
@@ -90,9 +116,39 @@
       </div>
     </div>
 
+    <!-- Simulated iOS Drop-Down Push Notification Banner -->
+    <div id="iosBannerNotification" class="absolute top-12 left-4 right-4 z-50 transform -translate-y-40 opacity-0 transition-all duration-300 pointer-events-none">
+      <div class="bg-[#1C212B]/95 backdrop-blur-xl border border-white/15 rounded-2xl p-3.5 shadow-2xl text-white pointer-events-auto">
+        <div class="flex items-start justify-between gap-2.5">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-[#090B0E] border border-white/10 flex items-center justify-center text-base">
+              🕌
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold tracking-wide uppercase text-white/60">PRAYER & QIBLA</span>
+                <span class="text-xs text-white/35">• now</span>
+              </div>
+              <div id="bannerTitleText" class="text-sm font-bold text-white">Asr Prayer (العصر)</div>
+              <div id="bannerBodyText" class="text-xs text-white/75">It is time for Asr • Mishary Al-Afasy Adhan (29s)</div>
+            </div>
+          </div>
+          <button id="dismissBannerBtn" class="text-xs text-white/50 hover:text-white px-1.5 py-0.5">✕</button>
+        </div>
+        <!-- Live 29s Audio Progress Bar with 1s Fade-Out Indicator -->
+        <div id="bannerAudioBarWrap" class="mt-2.5 pt-2 border-t border-white/10 flex items-center gap-2">
+          <span class="text-xs text-[#E5E7EB]">🔊</span>
+          <div class="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
+            <div id="bannerAudioProgress" class="h-full bg-[#E5E7EB] rounded-full transition-all duration-150" style="width: 0%"></div>
+          </div>
+          <span id="bannerAudioElapsed" class="text-xs font-mono text-white/60">0:00 / 0:29</span>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== TAB 1: PRAYER VIEW ==================== -->
     <div id="prayerTabContent" class="flex-1 overflow-y-auto overflow-x-hidden px-5 pt-1.5 pb-3 space-y-3">
-      <!-- Clean Header Pill Bar (Location Only — No Version Pill) -->
+      <!-- Clean Header Pill Bar (Location Only) -->
       <div class="flex items-center justify-between">
         <div class="app-card flex items-center gap-1.5 px-3.5 py-1.5 rounded-full">
           <svg class="w-3.5 h-3.5" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
@@ -161,7 +217,7 @@
         </button>
       </div>
 
-      <!-- Prayer Schedule List (With Carousel Page-Slide Swiping Effect!) -->
+      <!-- Prayer Schedule List (Checkmarks on Left + Monochrome Grey Notification Icons on Right) -->
       <div class="relative overflow-hidden rounded-[24px]">
         <div id="scheduleSwipeCard" class="app-card schedule-drag-card rounded-[24px] p-2 space-y-1 relative" title="Swipe left or right on the prayers to change date">
           <div id="scheduleList" class="space-y-1">
@@ -178,9 +234,50 @@
       </div>
     </div>
 
+    <!-- ==================== MONOCHROME NOTIFICATION MODE PICKER BOTTOM SHEET ==================== -->
+    <div id="notifPickerSheetOverlay" class="hidden absolute inset-0 z-40 bg-black/60 backdrop-blur-sm flex flex-col justify-end">
+      <div class="app-card rounded-t-[30px] p-5 space-y-4 border-t border-white/15">
+        <div class="w-10 h-1 bg-white/20 rounded-full mx-auto -mt-1"></div>
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 id="notifSheetTitle" class="text-base font-bold">Fajr Alert</h3>
+            <p class="text-xs" style="color: var(--app-muted)">Choose notification preference for this prayer</p>
+          </div>
+          <button id="closeNotifSheetBtn" class="w-8 h-8 rounded-full flex items-center justify-center text-xs" style="background: var(--app-border)">✕</button>
+        </div>
+        <div id="notifModeOptionsList" class="space-y-2">
+          <!-- Populated dynamically with Silent (#525866), Notification (#9CA3AF), Athan (#E5E7EB) -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== DISABLED NOTIFICATIONS ALERT MODAL ("Turn On & Fix") ==================== -->
+    <div id="disabledNotifAlertOverlay" class="hidden absolute inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-7">
+      <div class="bg-[#1C2026] border border-white/15 rounded-[22px] w-full max-w-[290px] overflow-hidden shadow-2xl text-center text-white">
+        <div class="p-5 space-y-2">
+          <div class="w-10 h-10 rounded-full bg-white/5 mx-auto flex items-center justify-center text-[#9CA3AF]">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+            </svg>
+          </div>
+          <h3 class="text-sm font-bold">Notifications Disabled</h3>
+          <p class="text-xs text-white/70 leading-relaxed">
+            Prayer Times notifications are turned off in Settings.
+          </p>
+        </div>
+        <div class="grid grid-cols-2 border-t border-white/10 text-xs">
+          <button id="alertCancelBtn" class="py-3.5 font-medium text-white/70 hover:bg-white/5 border-r border-white/10 transition">
+            Cancel
+          </button>
+          <button id="alertTurnOnFixBtn" class="py-3.5 font-bold hover:bg-white/5 transition" style="color: var(--app-accent)">
+            Turn On & Fix
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== SINGLE-MONTH CALENDAR MODAL OVERLAY (SWIPE UP / DOWN) ==================== -->
     <div id="calendarModal" class="hidden absolute inset-0 z-40 flex flex-col pt-12 px-5" style="background: var(--app-bg)">
-      <!-- Top Bar: Exit, Title, Today -->
       <div class="pb-3.5 flex items-center justify-between">
         <button id="closeCalendarBtn" class="app-card px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 hover:opacity-80 transition">
           <span>✕</span>
@@ -192,7 +289,6 @@
         </button>
       </div>
 
-      <!-- Western / Hijri Switcher -->
       <div class="pb-4 grid grid-cols-2 gap-2">
         <button id="calModeWesternBtn" class="py-2.5 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5">
           <span>📅</span><span>Western Calendar</span>
@@ -202,16 +298,12 @@
         </button>
       </div>
 
-      <!-- Weekday Header (M T W T F S S) -->
       <div class="px-3 pb-2 grid grid-cols-7 text-center text-xs font-bold" style="color: var(--app-muted)">
         <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
       </div>
 
-      <!-- Single Month Container (Swipe Up / Down to Step Month-by-Month) -->
       <div class="relative overflow-hidden rounded-[24px]">
-        <div id="singleMonthContainer" class="month-swipe-card">
-          <!-- Populated dynamically with ONLY the active month -->
-        </div>
+        <div id="singleMonthContainer" class="month-swipe-card"></div>
       </div>
 
       <div class="mt-4 flex items-center justify-center gap-1.5 text-xs" style="color: var(--app-muted)">
@@ -288,10 +380,27 @@
     <div id="settingsTabContent" class="hidden flex-1 overflow-y-auto px-5 pt-2 pb-6 space-y-4">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
-        <p class="text-xs" style="color: var(--app-muted)">Theme, display mode, calculation authority & build info</p>
+        <p class="text-xs" style="color: var(--app-muted)">Manage notifications, theme, calculation authority & location</p>
       </div>
 
-      <!-- 1. Display Mode (Day Mode / Night Mode / Auto) & FastDi Themes -->
+      <!-- 1. Notifications Section (Master "Prayer Times" Toggle) -->
+      <div class="space-y-2">
+        <span class="text-xs font-bold tracking-wider uppercase px-1" style="color: var(--app-muted)">Notifications</span>
+        <div id="settingsNotificationsCard" class="app-card rounded-[22px] p-4 flex items-center justify-between transition-all">
+          <div class="pr-3">
+            <div class="text-sm font-semibold">Prayer Times</div>
+            <div id="masterNotifDescText" class="text-xs mt-0.5" style="color: var(--app-muted)">
+              Per-prayer Athan (Mishary Al-Afasy) & banner alerts active
+            </div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input id="masterNotifToggle" type="checkbox" checked class="sr-only peer" />
+            <div class="w-11 h-6 bg-white/15 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all" id="masterToggleTrack" style="background: var(--app-accent)"></div>
+          </label>
+        </div>
+      </div>
+
+      <!-- 2. Display Mode (Day Mode / Night Mode / Auto) & FastDi Themes -->
       <div class="space-y-2">
         <span class="text-xs font-bold tracking-wider uppercase px-1" style="color: var(--app-muted)">Appearance & Theme</span>
         <div class="app-card rounded-[22px] p-4 space-y-4">
@@ -326,7 +435,7 @@
         </div>
       </div>
 
-      <!-- 2. Prayer Calculation Authority -->
+      <!-- 3. Prayer Calculation Authority -->
       <div class="space-y-2">
         <span class="text-xs font-bold tracking-wider uppercase px-1" style="color: var(--app-muted)">Prayer Calculation Method</span>
         <div class="app-card rounded-[22px] p-2.5 space-y-1">
@@ -341,7 +450,7 @@
         </div>
       </div>
 
-      <!-- 3. Location Presets -->
+      <!-- 4. Location Presets -->
       <div class="space-y-2">
         <span class="text-xs font-bold tracking-wider uppercase px-1" style="color: var(--app-muted)">Location</span>
         <div class="app-card rounded-[22px] p-3">
@@ -355,10 +464,10 @@
         </div>
       </div>
 
-      <!-- 4. Incremental Version / Build Footer -->
+      <!-- 5. Incremental Version / Build Footer -->
       <div class="text-center py-2 space-y-0.5">
         <div class="text-xs font-semibold">Prayer & Qibla</div>
-        <div class="text-xs font-mono" style="color: var(--app-muted)">Version 0.0.3 (Build 3)</div>
+        <div class="text-xs font-mono" style="color: var(--app-muted)">Version 0.0.4 (Build 4)</div>
       </div>
     </div>
 
@@ -404,8 +513,60 @@
     let displayMode = "night";
     let accentHex = "#5CD6A6";
     let accentRgb = "92, 214, 166";
-    let calendarMode = "western"; // "western" | "hijri"
-    let calMonthOffset = 0; // 0 = month of currently selected date
+    let calendarMode = "western";
+    let calMonthOffset = 0;
+
+    // Master notifications toggle + per-prayer notification modes (persisted across all days)
+    let isPrayerNotificationsEnabled = true;
+    const prayerNotifModes = {
+      Fajr: "athan",
+      Sunrise: "silent",
+      Dhuhr: "athan",
+      Asr: "athan",
+      Maghrib: "athan",
+      Isha: "banner"
+    };
+    let activeEditingPrayerSlot = null;
+
+    // Strict Monochrome Neutral/Grey Icon Hierarchy (#525866, #9CA3AF, #E5E7EB, #3E434E)
+    const NOTIF_MODE_SPECS = {
+      silent: {
+        key: "silent",
+        label: "Silent",
+        subtitle: "No visual banner or sound",
+        color: "#525866",
+        svg: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+              </svg>`
+      },
+      banner: {
+        key: "banner",
+        label: "Notification",
+        subtitle: "iOS banner notification only",
+        color: "#9CA3AF",
+        svg: `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z"/>
+              </svg>`
+      },
+      athan: {
+        key: "athan",
+        label: "Athan (Mishary Al-Afasy)",
+        subtitle: "Banner + Mishary Rashid Al-Afasy Adhan (29s)",
+        color: "#E5E7EB",
+        svg: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+              </svg>`
+      },
+      disabled: {
+        key: "disabled",
+        label: "Disabled",
+        color: "#3E434E",
+        svg: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/>
+              </svg>`
+      }
+    };
 
     const completedPrayers = {};
 
@@ -564,6 +725,17 @@
         btn.style.background = isSel ? accentHex : 'transparent';
         btn.style.color = isSel ? '#000000' : 'var(--app-text)';
       });
+
+      const track = document.getElementById('masterToggleTrack');
+      if (track) {
+        track.style.background = isPrayerNotificationsEnabled ? accentHex : 'rgba(148, 163, 184, 0.25)';
+      }
+      const desc = document.getElementById('masterNotifDescText');
+      if (desc) {
+        desc.textContent = isPrayerNotificationsEnabled
+          ? "Per-prayer Athan (Mishary Al-Afasy) & banner alerts active"
+          : "All prayer notifications paused (individual prayer modes saved)";
+      }
     }
 
     function renderMethodOptions() {
@@ -630,6 +802,46 @@
       }
     }
 
+    function openNotifPickerSheet(prayerName) {
+      activeEditingPrayerSlot = prayerName;
+      document.getElementById('notifSheetTitle').textContent = `${prayerName} Alert`;
+      const list = document.getElementById('notifModeOptionsList');
+      list.innerHTML = '';
+
+      const currentMode = prayerNotifModes[prayerName] || 'athan';
+
+      ['silent', 'banner', 'athan'].forEach(modeKey => {
+        const spec = NOTIF_MODE_SPECS[modeKey];
+        const isSel = currentMode === modeKey;
+
+        const btn = document.createElement('button');
+        btn.className = "w-full flex items-center justify-between px-4 py-3 rounded-2xl border text-left transition hover:opacity-90";
+        btn.style.background = isSel ? 'rgba(255, 255, 255, 0.06)' : 'var(--app-bg)';
+        btn.style.borderColor = isSel ? 'rgba(229, 231, 235, 0.35)' : 'var(--app-border)';
+
+        btn.innerHTML = `
+          <div class="flex items-center gap-3">
+            <span style="color: ${spec.color}">${spec.svg}</span>
+            <div>
+              <div class="text-xs font-bold">${spec.label}</div>
+              <div class="text-xs" style="color: var(--app-muted)">${spec.subtitle}</div>
+            </div>
+          </div>
+          <span class="w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold" style="border: 1.5px solid ${isSel ? '#E5E7EB' : '#525866'}; background: ${isSel ? '#E5E7EB' : 'transparent'}; color: #000">
+            ${isSel ? '✓' : ''}
+          </span>
+        `;
+        btn.addEventListener('click', () => {
+          prayerNotifModes[prayerName] = modeKey;
+          document.getElementById('notifPickerSheetOverlay').classList.add('hidden');
+          renderAll();
+        });
+        list.appendChild(btn);
+      });
+
+      document.getElementById('notifPickerSheetOverlay').classList.remove('hidden');
+    }
+
     function renderAll() {
       const now = new Date();
       const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + selectedOffsetDays, 12, 0, 0);
@@ -685,8 +897,11 @@
         const isNext = selectedOffsetDays === 0 && idx === nextIndex;
         const isDone = item.isObligatory && dayCompletedSet.has(item.name);
 
+        const savedModeKey = prayerNotifModes[item.name] || 'athan';
+        const activeSpec = isPrayerNotificationsEnabled ? NOTIF_MODE_SPECS[savedModeKey] : NOTIF_MODE_SPECS.disabled;
+
         const row = document.createElement('div');
-        row.className = "flex items-center justify-between px-3.5 py-2.5 rounded-[16px] transition";
+        row.className = "flex items-center justify-between px-3 py-2.5 rounded-[16px] transition";
         if (isCurrent) {
           row.style.background = `rgba(${accentRgb}, 0.16)`;
           row.style.border = `1px solid rgba(${accentRgb}, 0.45)`;
@@ -704,15 +919,20 @@
           : `<span class="w-6 h-6 flex items-center justify-center text-xs opacity-45" title="Sunrise (Not an obligatory prayer)">☀️</span>`;
 
         row.innerHTML = `
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2.5">
             ${leftControlHTML}
             <span class="text-sm ${isCurrent || isNext ? 'font-semibold' : 'opacity-85'}">${item.name}</span>
             ${isCurrent ? `<span class="text-xs font-extrabold tracking-wider text-black px-2 py-0.5 rounded-full" style="background: ${accentHex}">NOW</span>` : ''}
             ${isNext ? `<span class="text-xs font-bold tracking-wider px-2 py-0.5 rounded-full" style="background: rgba(${accentRgb}, 0.2); color: ${accentHex}">NEXT</span>` : ''}
           </div>
-          <span class="text-sm font-mono ${isCurrent || isNext ? 'font-semibold' : 'opacity-70'}" style="color: ${isCurrent ? accentHex : 'var(--app-text)'}">
-            ${formatShortTime(item.time)}
-          </span>
+          <div class="flex items-center gap-2.5">
+            <span class="text-sm font-mono ${isCurrent || isNext ? 'font-semibold' : 'opacity-70'}" style="color: ${isCurrent ? accentHex : 'var(--app-text)'}">
+              ${formatShortTime(item.time)}
+            </span>
+            <button data-notif-prayer="${item.name}" class="prayer-notif-btn w-7 h-7 rounded-full flex items-center justify-center transition hover:bg-white/5 active:scale-90" style="color: ${activeSpec.color}" title="${item.name} Notification: ${activeSpec.label}">
+              ${activeSpec.svg}
+            </button>
+          </div>
         `;
         listEl.appendChild(row);
       });
@@ -724,6 +944,18 @@
           if (dayCompletedSet.has(pName)) dayCompletedSet.delete(pName);
           else dayCompletedSet.add(pName);
           renderAll();
+        });
+      });
+
+      listEl.querySelectorAll('.prayer-notif-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const pName = btn.dataset.notifPrayer;
+          if (isPrayerNotificationsEnabled) {
+            openNotifPickerSheet(pName);
+          } else {
+            document.getElementById('disabledNotifAlertOverlay').classList.remove('hidden');
+          }
         });
       });
 
@@ -761,7 +993,92 @@
       });
     }
 
-    // ==================== SINGLE-MONTH CALENDAR MODAL (SWIPE UP / DOWN) ====================
+    // ==================== SIMULATE PRAYER ALERT + 29s MISHARY ADHAN AUDIO ====================
+    const audioPlayer = document.getElementById('adhanAudioPlayer');
+    const bannerEl = document.getElementById('iosBannerNotification');
+    const stopAudioBtn = document.getElementById('stopAudioBtn');
+    let audioPollInterval = null;
+
+    function stopAdhanPlayback() {
+      audioPlayer.pause();
+      audioPlayer.currentTime = 0;
+      audioPlayer.volume = 1.0;
+      if (audioPollInterval) clearInterval(audioPollInterval);
+      stopAudioBtn.classList.add('hidden');
+      bannerEl.classList.add('-translate-y-40', 'opacity-0');
+      bannerEl.classList.remove('translate-y-0', 'opacity-100');
+    }
+
+    document.getElementById('simulateAlertBtn').addEventListener('click', () => {
+      const now = new Date();
+      const todaySchedule = computeScheduleForDate(now, currentLat, currentLon, currentMethod);
+      let activeIndex = 5;
+      for (let i = 0; i < todaySchedule.length; i++) {
+        if (now >= todaySchedule[i].time) activeIndex = i;
+      }
+      const nextPrayer = todaySchedule[(activeIndex + 1) % todaySchedule.length];
+      const pName = nextPrayer.name === "Sunrise" ? "Fajr" : nextPrayer.name;
+      const modeKey = prayerNotifModes[pName] || "athan";
+
+      document.getElementById('bannerTitleText').textContent = `${pName} Prayer (${ARABIC_NAMES[pName]})`;
+      document.getElementById('bannerBodyText').textContent = modeKey === "athan"
+        ? `It is time for ${pName} • Mishary Al-Afasy Adhan (29s)`
+        : `It is time for ${pName} (${formatShortTime(nextPrayer.time)})`;
+
+      bannerEl.classList.remove('-translate-y-40', 'opacity-0');
+      bannerEl.classList.add('translate-y-0', 'opacity-100');
+
+      audioPlayer.currentTime = 0;
+      audioPlayer.volume = 1.0;
+      audioPlayer.play().catch(() => {});
+      stopAudioBtn.classList.remove('hidden');
+
+      if (audioPollInterval) clearInterval(audioPollInterval);
+      audioPollInterval = setInterval(() => {
+        const cur = Math.min(29, audioPlayer.currentTime || 0);
+        // Smooth 1-second fade-out between 28.0s and 29.0s
+        if (cur >= 28.0 && cur < 29.0) {
+          audioPlayer.volume = Math.max(0, 1.0 - (cur - 28.0));
+        }
+        if (cur >= 29.0 || audioPlayer.ended) {
+          stopAdhanPlayback();
+          return;
+        }
+        const pct = (cur / 29.0) * 100;
+        const secStr = String(Math.floor(cur)).padStart(2, '0');
+        const remStr = String(Math.max(0, 29 - Math.floor(cur))).padStart(2, '0');
+        document.getElementById('bannerAudioProgress').style.width = `${pct}%`;
+        document.getElementById('bannerAudioElapsed').textContent = `0:${secStr} / 0:29`;
+        document.getElementById('audioTimerText').textContent = `Stop Adhan (0:${remStr})`;
+      }, 100);
+    });
+
+    document.getElementById('stopAudioBtn').addEventListener('click', stopAdhanPlayback);
+    document.getElementById('dismissBannerBtn').addEventListener('click', stopAdhanPlayback);
+
+    // Notification Sheet & Disabled Alert Handlers
+    document.getElementById('closeNotifSheetBtn').addEventListener('click', () => {
+      document.getElementById('notifPickerSheetOverlay').classList.add('hidden');
+    });
+    document.getElementById('alertCancelBtn').addEventListener('click', () => {
+      document.getElementById('disabledNotifAlertOverlay').classList.add('hidden');
+    });
+    document.getElementById('alertTurnOnFixBtn').addEventListener('click', () => {
+      document.getElementById('disabledNotifAlertOverlay').classList.add('hidden');
+      switchTab('settings');
+      const card = document.getElementById('settingsNotificationsCard');
+      card.classList.remove('highlight-pulse');
+      void card.offsetWidth;
+      card.classList.add('highlight-pulse');
+      setTimeout(() => card.classList.remove('highlight-pulse'), 3400);
+    });
+
+    document.getElementById('masterNotifToggle').addEventListener('change', (e) => {
+      isPrayerNotificationsEnabled = e.target.checked;
+      renderAll();
+    });
+
+    // ==================== SINGLE-MONTH CALENDAR MODAL ====================
     function buildHijriMonthsList(anchorDate) {
       const list = [];
       let currentGroup = null;
@@ -782,9 +1099,7 @@
           list.push(currentGroup);
         }
         currentGroup.days.push({ date: d, hijriDay: hp.day, gregLabel: d.getDate() });
-        if (getDateKey(d) === anchorKey) {
-          anchorGroupIndex = list.length - 1;
-        }
+        if (getDateKey(d) === anchorKey) anchorGroupIndex = list.length - 1;
       }
       return { list, anchorGroupIndex };
     }
@@ -862,7 +1177,6 @@
 
       const grid = document.createElement('div');
       grid.className = "grid grid-cols-7 gap-1.5";
-
       for (let b = 0; b < leadingBlanks; b++) {
         const blank = document.createElement('div');
         blank.className = "h-11";
@@ -899,7 +1213,6 @@
       }
 
       card.appendChild(grid);
-
       setTimeout(() => {
         const prevBtn = card.querySelector('#prevMonthBtn');
         const nextBtn = card.querySelector('#nextMonthBtn');
@@ -932,7 +1245,6 @@
       }, 150);
     }
 
-    // Vertical Drag / Swipe Up or Down on the Single Month Card
     const monthBox = document.getElementById('singleMonthContainer');
     let calDragStartY = null;
     let isDraggingMonth = false;
@@ -946,25 +1258,21 @@
     });
     monthBox.addEventListener('pointermove', (e) => {
       if (!isDraggingMonth || calDragStartY === null) return;
-      const dy = e.clientY - calDragStartY;
-      monthBox.style.transform = `translateY(${dy * 0.55}px)`;
+      monthBox.style.transform = `translateY(${(e.clientY - calDragStartY) * 0.55}px)`;
     });
     monthBox.addEventListener('pointerup', (e) => {
       if (!isDraggingMonth || calDragStartY === null) return;
       const dy = e.clientY - calDragStartY;
       isDraggingMonth = false;
       calDragStartY = null;
-      if (dy < -40) {
-        stepCalendarMonthAnimated(1); // Swipe Up -> Next Month
-      } else if (dy > 40) {
-        stepCalendarMonthAnimated(-1); // Swipe Down -> Previous Month
-      } else {
+      if (dy < -40) stepCalendarMonthAnimated(1);
+      else if (dy > 40) stepCalendarMonthAnimated(-1);
+      else {
         monthBox.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
         monthBox.style.transform = 'translateY(0px)';
       }
     });
 
-    // Mouse Wheel Vertical Scroll on Single Month Card
     let calWheelLock = false;
     monthBox.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -975,7 +1283,7 @@
     }, { passive: false });
 
     function openCalendarModal() {
-      calMonthOffset = 0; // Always open on the active month!
+      calMonthOffset = 0;
       document.getElementById('calendarModal').classList.remove('hidden');
       renderSingleMonthCalendar();
     }
@@ -1031,13 +1339,12 @@
       if (delta !== 0) stepDateWithAnimation(delta);
     });
 
-    // Direct 1:1 Horizontal Drag / Swipe on Prayer Schedule List Card
     const swipeCard = document.getElementById('scheduleSwipeCard');
     let dragStartX = null;
     let isDraggingCard = false;
 
     swipeCard.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.prayer-check-btn')) return;
+      if (e.target.closest('.prayer-check-btn') || e.target.closest('.prayer-notif-btn')) return;
       dragStartX = e.clientX;
       isDraggingCard = true;
       swipeCard.style.transition = 'none';
@@ -1056,11 +1363,9 @@
       const dx = e.clientX - dragStartX;
       isDraggingCard = false;
       dragStartX = null;
-      if (dx < -40) {
-        stepDateWithAnimation(1);
-      } else if (dx > 40) {
-        stepDateWithAnimation(-1);
-      } else {
+      if (dx < -40) stepDateWithAnimation(1);
+      else if (dx > 40) stepDateWithAnimation(-1);
+      else {
         swipeCard.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
         swipeCard.style.transform = 'translateX(0px) rotate(0deg)';
       }
@@ -1113,6 +1418,7 @@
     function switchTab(tab) {
       activeTab = tab;
       document.getElementById('calendarModal').classList.add('hidden');
+      document.getElementById('notifPickerSheetOverlay').classList.add('hidden');
       const p = document.getElementById('prayerTabContent');
       const q = document.getElementById('qiblaTabContent');
       const s = document.getElementById('settingsTabContent');

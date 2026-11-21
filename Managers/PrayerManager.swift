@@ -351,8 +351,13 @@ final class PrayerManager: ObservableObject {
     }
 
     private func recalculateSelectedDateSchedule() {
-        guard let times = prayerTimes(for: selectedDate) else { return }
-        let viewingToday = isViewingToday
+        dailySchedule = scheduleItems(for: selectedDate)
+    }
+
+    /// Computes the 6 schedule items for any arbitrary `Date` (used by both the UI and `NotificationManager`).
+    func scheduleItems(for date: Date) -> [ScheduledPrayerItem] {
+        guard let times = prayerTimes(for: date) else { return [] }
+        let isToday = gregorianCalendar.isDateInToday(date)
 
         let rawMap: [(PrayerSlot, Date)] = [
             (.fajr, times.fajr),
@@ -363,12 +368,12 @@ final class PrayerManager: ObservableObject {
             (.isha, times.isha)
         ]
 
-        dailySchedule = rawMap.map { slot, time in
+        return rawMap.map { slot, time in
             ScheduledPrayerItem(
                 slot: slot,
                 time: time,
-                isCurrent: viewingToday && (slot == currentActivePrayer),
-                isNext: viewingToday && (slot == nextUpcomingPrayer)
+                isCurrent: isToday && (slot == currentActivePrayer),
+                isNext: isToday && (slot == nextUpcomingPrayer)
             )
         }
     }

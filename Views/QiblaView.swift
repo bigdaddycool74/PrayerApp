@@ -287,8 +287,10 @@ struct QiblaView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     QiblaView()
         .environmentObject(LocationManager())
         .environmentObject(ThemeManager())
 }
+#endif

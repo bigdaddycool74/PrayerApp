@@ -4,13 +4,26 @@ struct PrayerView: View {
     @EnvironmentObject private var locationManager: LocationManager
     @EnvironmentObject private var prayerManager: PrayerManager
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var notificationManager: NotificationManager
     @Environment(\.colorScheme) private var systemScheme
 
+    @Binding var selectedTab: AppTab
+
     @State private var dragOffset: CGFloat = 0
-    @State private var swipeTransitionDirection: Int = 1 // 1 = forward (slide left), -1 = backward (slide right)
+    @State private var swipeTransitionDirection: Int = 1
     @State private var isShowingCalendarPicker: Bool = false
 
+    /// Active prayer slot whose notification mode sheet is open.
+    @State private var activeNotificationSheetSlot: PrayerSlot?
+    /// Alert shown when tapping any prayer bell icon while master notifications are off.
+    @State private var isShowingDisabledNotificationsAlert: Bool = false
+
+    init(selectedTab: Binding<AppTab> = .constant(.prayer)) {
+        self._selectedTab = selectedTab
+    }
+
     var body: some View {
+        let isDark = themeManager.isDark(systemScheme: systemScheme)
         let bg = themeManager.backgroundColor(systemScheme: systemScheme)
         let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
         let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
@@ -26,7 +39,14 @@ struct PrayerView: View {
                     headerBar(card: card, primaryText: primaryText, border: border, accent: accent)
                     heroCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                     dateScrollerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
-                    scheduleListCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                    scheduleListCard(
+                        isDark: isDark,
+                        card: card,
+                        primaryText: primaryText,
+                        secondaryText: secondaryText,
+                        border: border,
+                        accent: accent
+                    )
                     weeklyCompletionTrackerCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                 }
                 .padding(.horizontal, 20)
@@ -41,9 +61,33 @@ struct PrayerView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $activeNotificationSheetSlot) { slot in
+            notificationModePickerSheet(
+                for: slot,
+                isDark: isDark,
+                bg: bg,
+                card: card,
+                primaryText: primaryText,
+                secondaryText: secondaryText,
+                border: border
+            )
+            .presentationDetents([.height(310)])
+            .presentationDragIndicator(.visible)
+        }
+        .alert("Notifications Disabled", isPresented: $isShowingDisabledNotificationsAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Turn On & Fix") {
+                notificationManager.shouldHighlightMasterToggle = true
+                withAnimation(.snappy(duration: 0.25)) {
+                    selectedTab = .settings
+                }
+            }
+        } message: {
+            Text("Prayer Times notifications are turned off in Settings.")
+        }
     }
 
-    // MARK: - Top Header Bar (Location Pill Only — Version Number Moved exclusively to Settings)
+    // MARK: - Top Header Bar
 
     private func headerBar(card: Color, primaryText: Color, border: Color, accent: Color) -> some View {
         HStack {
@@ -158,7 +202,7 @@ struct PrayerView: View {
         )
     }
 
-    // MARK: - Date Scroller Bar (Click Date to Open Monthly Western/Hijri Calendar Picker)
+    // MARK: - Date Scroller Bar
 
     private func dateScrollerBar(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
         HStack(spacing: 12) {
@@ -248,12 +292,25 @@ struct PrayerView: View {
         .gesture(horizontalDateSwipeGesture)
     }
 
-    // MARK: - Prayer Schedule List (With Carousel Page-Slide Swipe Animation)
+    // MARK: - Prayer Schedule List (With Checkmark Circles + Monochrome Grey Notification Icons)
 
-    private func scheduleListCard(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
+    private func scheduleListCard(
+        isDark: Bool,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
         VStack(spacing: 6) {
             ForEach(prayerManager.dailySchedule) { item in
-                prayerRow(for: item, primaryText: primaryText, secondaryText: secondaryText, accent: accent)
+                prayerRow(
+                    for: item,
+                    isDark: isDark,
+                    primaryText: primaryText,
+                    secondaryText: secondaryText,
+                    accent: accent
+                )
             }
         }
         .padding(10)
@@ -308,11 +365,20 @@ struct PrayerView: View {
             }
     }
 
-    private func prayerRow(for item: ScheduledPrayerItem, primaryText: Color, secondaryText: Color, accent: Color) -> some View {
+    private func prayerRow(
+        for item: ScheduledPrayerItem,
+        isDark: Bool,
+        primaryText: Color,
+        secondaryText: Color,
+        accent: Color
+    ) -> some View {
         let isHighlighted = item.isCurrent || item.isNext
         let isCompleted = prayerManager.isPrayerCompleted(item.slot)
+        let notifMode = notificationManager.mode(for: item.slot)
+        let masterEnabled = notificationManager.isPrayerNotificationsEnabled
 
         return HStack(spacing: 12) {
+            // 1. Left Checkmark Circle (5 obligatory prayers only; Sunrise has horizon icon)
             if item.slot.isObligatoryPrayer {
                 Button {
                     withAnimation(.snappy(duration: 0.2)) {
@@ -346,6 +412,7 @@ struct PrayerView: View {
                     .frame(width: 28, height: 28)
             }
 
+            // 2. Prayer Name & NOW/NEXT Badge
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(item.slot.rawValue)
@@ -374,15 +441,41 @@ struct PrayerView: View {
 
             Spacer()
 
+            // 3. Formatted Prayer Time
             Text(prayerManager.formattedTime(item.time))
                 .font(.callout.monospacedDigit().weight(isHighlighted ? .semibold : .regular))
                 .foregroundStyle(
                     item.isCurrent ? accent :
                     item.isNext ? primaryText : secondaryText
                 )
+
+            // 4. Right Monochrome Neutral/Grey Notification Bell Button
+            Button {
+                if masterEnabled {
+                    activeNotificationSheetSlot = item.slot
+                } else {
+                    isShowingDisabledNotificationsAlert = true
+                }
+            } label: {
+                Group {
+                    if masterEnabled {
+                        Image(systemName: notifMode.systemIcon)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(notifMode.monochromeColor(isDark: isDark))
+                    } else {
+                        Image(systemName: "bell.slash.badge.exclamationmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(PrayerNotificationMode.disabledMonochromeColor(isDark: isDark))
+                    }
+                }
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(item.slot.rawValue) notification: \(masterEnabled ? notifMode.label : "Disabled")")
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 14)
+        .padding(.vertical, 13)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(
@@ -398,6 +491,97 @@ struct PrayerView: View {
                     lineWidth: 1
                 )
         )
+    }
+
+    // MARK: - Monochrome Notification Mode Bottom Sheet
+
+    private func notificationModePickerSheet(
+        for slot: PrayerSlot,
+        isDark: Bool,
+        bg: Color,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color
+    ) -> some View {
+        let currentMode = notificationManager.mode(for: slot)
+
+        return ZStack {
+            bg.ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(slot.rawValue) Alert")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(primaryText)
+                        Text("Select notification behavior for \(slot.rawValue)")
+                            .font(.caption)
+                            .foregroundStyle(secondaryText)
+                    }
+                    Spacer()
+                    Button {
+                        activeNotificationSheetSlot = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(secondaryText)
+                            .frame(width: 30, height: 30)
+                            .background(card, in: Circle())
+                    }
+                }
+
+                VStack(spacing: 8) {
+                    ForEach(PrayerNotificationMode.allCases) { option in
+                        let isSelected = (currentMode == option)
+                        Button {
+                            notificationManager.setMode(option, for: slot)
+                            activeNotificationSheetSlot = nil
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: option.systemIcon)
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(option.monochromeColor(isDark: isDark))
+                                    .frame(width: 28)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(option == .athan ? "Athan (Mishary Al-Afasy)" : option.label)
+                                        .font(.subheadline.weight(isSelected ? .bold : .medium))
+                                        .foregroundStyle(primaryText)
+                                    Text(option.subtitle)
+                                        .font(.caption2)
+                                        .foregroundStyle(secondaryText)
+                                }
+
+                                Spacer()
+
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.body.weight(.semibold))
+                                        .foregroundStyle(PrayerNotificationMode.athan.monochromeColor(isDark: isDark))
+                                } else {
+                                    Image(systemName: "circle")
+                                        .font(.body)
+                                        .foregroundStyle(secondaryText.opacity(0.35))
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(
+                                isSelected ? primaryText.opacity(0.08) : card,
+                                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(isSelected ? primaryText.opacity(0.28) : border, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(20)
+        }
     }
 
     // MARK: - Bottom Weekly Prayer Completion Tracker (M T W T F S S Rings)
@@ -460,9 +644,12 @@ struct PrayerView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     PrayerView()
         .environmentObject(LocationManager())
         .environmentObject(PrayerManager())
         .environmentObject(ThemeManager())
+        .environmentObject(NotificationManager())
 }
+#endif

@@ -5,6 +5,7 @@ struct PrayerTimesApp: App {
     @StateObject private var locationManager = LocationManager()
     @StateObject private var prayerManager = PrayerManager()
     @StateObject private var themeManager = ThemeManager()
+    @StateObject private var notificationManager = NotificationManager()
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +13,7 @@ struct PrayerTimesApp: App {
                 .environmentObject(locationManager)
                 .environmentObject(prayerManager)
                 .environmentObject(themeManager)
+                .environmentObject(notificationManager)
                 .preferredColorScheme(themeManager.appearanceMode.colorScheme)
                 .onAppear {
                     locationManager.requestAccess()
@@ -19,18 +21,25 @@ struct PrayerTimesApp: App {
                         latitude: locationManager.coordinates.latitude,
                         longitude: locationManager.coordinates.longitude
                     )
+                    notificationManager.bind(to: prayerManager)
                 }
                 .onChange(of: locationManager.coordinates.latitude) { _, newLat in
                     prayerManager.updateCoordinates(
                         latitude: newLat,
                         longitude: locationManager.coordinates.longitude
                     )
+                    Task {
+                        await notificationManager.rescheduleNotifications()
+                    }
                 }
                 .onChange(of: locationManager.coordinates.longitude) { _, newLon in
                     prayerManager.updateCoordinates(
                         latitude: locationManager.coordinates.latitude,
                         longitude: newLon
                     )
+                    Task {
+                        await notificationManager.rescheduleNotifications()
+                    }
                 }
         }
     }

@@ -23,12 +23,15 @@ targets:
           - "project.yml"
           - "README.md"
           - ".github/**"
+          - "Resources/mishary_adhan_raw.mp3"
+      - path: Resources/mishary_adhan.caf
+        buildPhase: resources
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: "Prayer & Qibla"
-        CFBundleShortVersionString: "0.0.3"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "0.0.4"
+        CFBundleVersion: "4"
         UILaunchScreen:
           UIColorName: ""
         UISupportedInterfaceOrientations:
@@ -39,8 +42,8 @@ targets:
         SWIFT_VERSION: "5.9"
         PRODUCT_BUNDLE_IDENTIFIER: com.prayerqibla.app
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.0.3"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "0.0.4"
+        CURRENT_PROJECT_VERSION: "4"
     dependencies:
       - package: Adhan
         product: Adhan

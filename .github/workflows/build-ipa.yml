@@ -31,6 +31,18 @@ jobs:
           sed -i '' "s/CFBundleVersion: \"[0-9]*\"/CFBundleVersion: \"${BUILD_NUM}\"/g" project.yml
           sed -i '' "s/CURRENT_PROJECT_VERSION: \"[0-9]*\"/CURRENT_PROJECT_VERSION: \"${BUILD_NUM}\"/g" project.yml
 
+      - name: Trim & Convert Mishary Adhan Audio to 29s iOS CAF
+        run: |
+          if [ -f "Resources/mishary_adhan_raw.mp3" ]; then
+            if command -v ffmpeg &> /dev/null; then
+              ffmpeg -y -i Resources/mishary_adhan_raw.mp3 -t 29 -af "afade=t=out:st=28:d=1" Resources/mishary_adhan_29s.wav
+              afconvert -f caff -d ima4 Resources/mishary_adhan_29s.wav Resources/mishary_adhan.caf
+              rm -f Resources/mishary_adhan_29s.wav
+            else
+              afconvert -f caff -d ima4 Resources/mishary_adhan_raw.mp3 Resources/mishary_adhan.caf
+            fi
+          fi
+
       - name: Generate Xcode Project with XcodeGen
         run: |
           if ! command -v xcodegen &> /dev/null; then

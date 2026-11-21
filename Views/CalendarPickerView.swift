@@ -356,3 +356,11 @@ struct CalendarPickerView: View {
         return formatter.string(from: monthStart)
     }
 }
+
+#if DEBUG
+#Preview {
+    CalendarPickerView()
+        .environmentObject(PrayerManager())
+        .environmentObject(ThemeManager())
+}
+#endif

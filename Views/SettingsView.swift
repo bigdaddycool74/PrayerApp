@@ -4,6 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject private var locationManager: LocationManager
     @EnvironmentObject private var prayerManager: PrayerManager
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var notificationManager: NotificationManager
     @Environment(\.colorScheme) private var systemScheme
 
     var body: some View {
@@ -24,18 +25,53 @@ struct SettingsView: View {
                         Text("Settings")
                             .font(.system(size: 32, weight: .bold, design: .rounded))
                             .foregroundStyle(primaryText)
-                        Text("Customize theme, calculation method, and location")
+                        Text("Manage prayer notifications, theme, calculation method, and location")
                             .font(.caption)
                             .foregroundStyle(secondaryText)
                     }
                     .padding(.top, 8)
 
-                    // 1. Appearance Mode (Day Mode / Night Mode / Auto) & Accent Theme
+                    // 1. Notifications Section (Master "Prayer Times" Toggle)
+                    VStack(alignment: .leading, spacing: 14) {
+                        sectionHeader(title: "NOTIFICATIONS", icon: "bell.badge.fill", accent: accent, secondaryText: secondaryText)
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            Toggle(isOn: $notificationManager.isPrayerNotificationsEnabled) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Prayer Times")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(primaryText)
+                                    Text(
+                                        notificationManager.isPrayerNotificationsEnabled
+                                        ? "Per-prayer Athan (Mishary Al-Afasy) and banner alerts active"
+                                        : "All prayer notifications paused (individual prayer modes saved)"
+                                    )
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                                }
+                            }
+                            .tint(accent)
+                        }
+                        .padding(18)
+                        .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(
+                                    notificationManager.shouldHighlightMasterToggle ? accent : border,
+                                    lineWidth: notificationManager.shouldHighlightMasterToggle ? 2.5 : 1
+                                )
+                        )
+                        .shadow(
+                            color: notificationManager.shouldHighlightMasterToggle ? accent.opacity(0.35) : .clear,
+                            radius: 14
+                        )
+                    }
+
+                    // 2. Appearance Mode (Day Mode / Night Mode / Auto) & Accent Theme
                     VStack(alignment: .leading, spacing: 14) {
                         sectionHeader(title: "APPEARANCE & THEME", icon: "paintbrush.fill", accent: accent, secondaryText: secondaryText)
 
                         VStack(alignment: .leading, spacing: 16) {
-                            // Day Mode / Night Mode / Auto selector
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Display Mode")
                                     .font(.subheadline.weight(.semibold))
@@ -70,7 +106,6 @@ struct SettingsView: View {
 
                             Divider().overlay(border)
 
-                            // Accent Color Theme Swatches
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
                                     Text("Accent Theme")
@@ -120,7 +155,7 @@ struct SettingsView: View {
                         )
                     }
 
-                    // 2. Calculation Methods & Juristic School
+                    // 3. Calculation Methods & Juristic School
                     VStack(alignment: .leading, spacing: 14) {
                         sectionHeader(title: "PRAYER CALCULATION", icon: "compass.drawing", accent: accent, secondaryText: secondaryText)
 
@@ -188,7 +223,7 @@ struct SettingsView: View {
                         )
                     }
 
-                    // 3. Location Presets & GPS
+                    // 4. Location Presets & GPS
                     VStack(alignment: .leading, spacing: 14) {
                         sectionHeader(title: "LOCATION", icon: "location.fill", accent: accent, secondaryText: secondaryText)
 
@@ -260,7 +295,7 @@ struct SettingsView: View {
                         )
                     }
 
-                    // 4. Version / Build Footer
+                    // 5. Version / Build Footer
                     VStack(spacing: 4) {
                         Text("Prayer & Qibla")
                             .font(.caption.weight(.semibold))
@@ -275,6 +310,16 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 32)
+            }
+        }
+        .onAppear {
+            if notificationManager.shouldHighlightMasterToggle {
+                Task {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    withAnimation(.easeOut(duration: 0.4)) {
+                        notificationManager.shouldHighlightMasterToggle = false
+                    }
+                }
             }
         }
     }
@@ -293,9 +338,12 @@ struct SettingsView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     SettingsView()
         .environmentObject(LocationManager())
         .environmentObject(PrayerManager())
         .environmentObject(ThemeManager())
+        .environmentObject(NotificationManager())
 }
+#endif
