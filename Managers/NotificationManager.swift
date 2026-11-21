@@ -1,5 +1,6 @@
 import Foundation
 import UserNotifications
+import AVFoundation
 import Combine
 import SwiftUI
 
@@ -19,11 +20,11 @@ enum PrayerNotificationMode: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var subtitle: String {
+    func subtitle(reciterName: String) -> String {
         switch self {
         case .silent: return "No visual banner or sound"
         case .banner: return "iOS banner notification only"
-        case .athan: return "Banner + Mishary Rashid Al-Afasy Adhan"
+        case .athan: return "Banner + \(reciterName) Adhan"
         }
     }
 
@@ -65,9 +66,10 @@ enum PrayerNotificationMode: String, CaseIterable, Identifiable, Codable {
 }
 
 /// Manages local iOS prayer notifications (`UNUserNotificationCenter`), per-prayer notification modes,
-/// master toggle state, and 9-day rolling notification scheduling with Mishary Rashid Al-Afasy Adhan audio.
+/// master toggle state, 5 curated Athan reciter voices, in-app `AVAudioPlayer` auditioning,
+/// and 9-day rolling notification scheduling.
 @MainActor
-final class NotificationManager: ObservableObject {
+final class NotificationManager: NSObject, ObservableObject {
     // MARK: - Published State
 
     /// Master switch for Prayer Times notifications (persisted in UserDefaults, default true).
@@ -77,10 +79,30 @@ final class NotificationManager: ObservableObject {
             if isPrayerNotificationsEnabled {
                 requestAuthorizationAndReschedule()
             } else {
+                stopAudioPreview()
                 cancelAllPendingPrayerNotifications()
             }
         }
     }
+
+    /// Persisted reciter ID (`"mishary"`, `"makkah"`, `"madinah"`, `"alaqsa"`, `"abdulbasit"`).
+    @Published var selectedAthanReciterID: String {
+        didSet {
+            UserDefaults.standard.set(selectedAthanReciterID, forKey: selectedReciterKey)
+            Task {
+                await rescheduleNotifications()
+            }
+        }
+    }
+
+    /// Strongly-typed active Athan reciter.
+    var selectedReciter: AthanReciter {
+        get { AthanReciter(rawValue: selectedAthanReciterID) ?? .mishary }
+        set { selectedAthanReciterID = newValue.rawValue }
+    }
+
+    /// Currently playing reciter preview in Settings (nil when stopped).
+    @Published private(set) var currentlyPreviewingReciter: AthanReciter?
 
     /// Per-prayer notification mode dictionary keyed by `PrayerSlot.rawValue`.
     @Published private(set) var modesByPrayer: [String: PrayerNotificationMode] = [:]
@@ -94,31 +116,70 @@ final class NotificationManager: ObservableObject {
     // MARK: - Constants & Private Properties
 
     private let masterEnabledKey = "prayer_notifications_master_enabled_v1"
+    private let selectedReciterKey = "prayer_notifications_selected_reciter_v1"
     private let modesStorageKey = "prayer_notifications_modes_v1"
     private let notificationPrefix = "com.prayerqibla.schedule."
     private let rollingDaysToSchedule = 9
     private weak var observedPrayerManager: PrayerManager?
     private var cancellables = Set<AnyCancellable>()
+    private var audioPlayer: AVAudioPlayer?
 
     // MARK: - Initialization
 
-    init() {
+    override init() {
         if UserDefaults.standard.object(forKey: masterEnabledKey) == nil {
             self.isPrayerNotificationsEnabled = true
         } else {
             self.isPrayerNotificationsEnabled = UserDefaults.standard.bool(forKey: masterEnabledKey)
         }
 
+        let savedReciter = UserDefaults.standard.string(forKey: selectedReciterKey) ?? AthanReciter.mishary.rawValue
+        self.selectedAthanReciterID = AthanReciter(rawValue: savedReciter)?.rawValue ?? AthanReciter.mishary.rawValue
+
+        super.init()
         loadSavedModes()
         Task {
             await refreshAuthorizationStatus()
         }
     }
 
+    // MARK: - In-App Athan Audio Preview (`AVAudioPlayer`)
+
+    /// Toggles playback preview of the given reciter's bundled `.caf` audio file.
+    func previewReciter(_ reciter: AthanReciter) {
+        if currentlyPreviewingReciter == reciter {
+            stopAudioPreview()
+            return
+        }
+
+        stopAudioPreview()
+
+        guard let url = Bundle.main.url(forResource: reciter.resourceBaseName, withExtension: "caf") else {
+            return
+        }
+
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            player.prepareToPlay()
+            player.play()
+            self.audioPlayer = player
+            self.currentlyPreviewingReciter = reciter
+        } catch {
+            self.currentlyPreviewingReciter = nil
+        }
+    }
+
+    func stopAudioPreview() {
+        audioPlayer?.stop()
+        audioPlayer = nil
+        currentlyPreviewingReciter = nil
+    }
+
     // MARK: - Binding to PrayerManager
 
-    /// Binds to `PrayerManager` so any change to coordinates, calculation authority, or Hanafi Asr
-    /// automatically reschedules the rolling 9-day notification queue.
     func bind(to prayerManager: PrayerManager) {
         self.observedPrayerManager = prayerManager
         cancellables.removeAll()
@@ -167,7 +228,6 @@ final class NotificationManager: ObservableObject {
             }
             modesByPrayer = loaded
         } else {
-            // Default: Athan for the 5 obligatory prayers, Silent for Sunrise
             var defaults: [String: PrayerNotificationMode] = [:]
             for slot in PrayerSlot.allCases {
                 defaults[slot.rawValue] = (slot == .sunrise) ? .silent : .athan
@@ -212,7 +272,8 @@ final class NotificationManager: ObservableObject {
         center.removeAllPendingNotificationRequests()
     }
 
-    /// Schedules local `UNCalendarNotificationTrigger` notifications for the next 9 days.
+    /// Schedules local `UNCalendarNotificationTrigger` notifications for the next 9 days
+    /// using the active `selectedReciter.cafFilename` for any prayer set to `.athan`.
     func rescheduleNotifications() async {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
@@ -224,6 +285,7 @@ final class NotificationManager: ObservableObject {
 
         let now = Date()
         let calendar = prayerManager.gregorianCalendar
+        let activeCafFile = selectedReciter.cafFilename
 
         for dayOffset in 0..<rollingDaysToSchedule {
             guard let targetDate = calendar.date(byAdding: .day, value: dayOffset, to: now) else {
@@ -235,7 +297,6 @@ final class NotificationManager: ObservableObject {
 
             for item in items {
                 let slotMode = mode(for: item.slot)
-                // Skip silent prayers or timestamps already in the past
                 guard slotMode != .silent, item.time > now else {
                     continue
                 }
@@ -256,7 +317,7 @@ final class NotificationManager: ObservableObject {
                 case .banner:
                     content.sound = .default
                 case .athan:
-                    content.sound = UNNotificationSound(named: UNNotificationSoundName("mishary_adhan.caf"))
+                    content.sound = UNNotificationSound(named: UNNotificationSoundName(activeCafFile))
                 }
 
                 let triggerComponents = calendar.dateComponents(
@@ -269,6 +330,14 @@ final class NotificationManager: ObservableObject {
 
                 try? await center.add(request)
             }
+        }
+    }
+}
+
+extension NotificationManager: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            self.currentlyPreviewingReciter = nil
         }
     }
 }

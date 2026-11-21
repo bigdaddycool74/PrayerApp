@@ -31,17 +31,19 @@ jobs:
           sed -i '' "s/CFBundleVersion: \"[0-9]*\"/CFBundleVersion: \"${BUILD_NUM}\"/g" project.yml
           sed -i '' "s/CURRENT_PROJECT_VERSION: \"[0-9]*\"/CURRENT_PROJECT_VERSION: \"${BUILD_NUM}\"/g" project.yml
 
-      - name: Trim & Convert Mishary Adhan Audio to 29s iOS CAF
+      - name: Convert All 5 Curated Athan Audio Tracks to 29s 16-bit Linear PCM CAF
         run: |
-          if [ -f "Resources/mishary_adhan_raw.mp3" ]; then
-            if command -v ffmpeg &> /dev/null; then
-              ffmpeg -y -i Resources/mishary_adhan_raw.mp3 -t 29 -af "afade=t=out:st=28:d=1" Resources/mishary_adhan_29s.wav
-              afconvert -f caff -d ima4 Resources/mishary_adhan_29s.wav Resources/mishary_adhan.caf
-              rm -f Resources/mishary_adhan_29s.wav
-            else
-              afconvert -f caff -d ima4 Resources/mishary_adhan_raw.mp3 Resources/mishary_adhan.caf
+          for rec in mishary makkah madinah alaqsa abdulbasit; do
+            RAW_FILE="Resources/${rec}_adhan_raw.mp3"
+            CAF_FILE="Resources/${rec}_adhan.caf"
+            if [ -f "${RAW_FILE}" ]; then
+              if command -v ffmpeg &> /dev/null; then
+                ffmpeg -y -i "${RAW_FILE}" -t 29 -af "afade=t=out:st=27.5:d=1.5" -f caf -c:a pcm_s16le -ar 44100 "${CAF_FILE}"
+              else
+                afconvert -f caff -d LEI16@44100 "${RAW_FILE}" "${CAF_FILE}"
+              fi
             fi
-          fi
+          done
 
       - name: Generate Xcode Project with XcodeGen
         run: |

@@ -18,10 +18,19 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: PrayerTimesApp.swift
+      - path: Models
       - path: Managers
       - path: Views
       - path: Assets.xcassets
       - path: Resources/mishary_adhan.caf
+        buildPhase: resources
+      - path: Resources/makkah_adhan.caf
+        buildPhase: resources
+      - path: Resources/madinah_adhan.caf
+        buildPhase: resources
+      - path: Resources/alaqsa_adhan.caf
+        buildPhase: resources
+      - path: Resources/abdulbasit_adhan.caf
         buildPhase: resources
     info:
       path: Info.plist
@@ -34,8 +43,8 @@ targets:
         CFBundleInfoDictionaryVersion: "6.0"
         CFBundleName: "$(PRODUCT_NAME)"
         CFBundlePackageType: "APPL"
-        CFBundleShortVersionString: "0.0.6"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "0.0.7"
+        CFBundleVersion: "7"
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: ""
@@ -54,8 +63,8 @@ targets:
         EXECUTABLE_NAME: PrayerAndQibla
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.0.6"
-        CURRENT_PROJECT_VERSION: "6"
+        MARKETING_VERSION: "0.0.7"
+        CURRENT_PROJECT_VERSION: "7"
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Info.plist
     dependencies:

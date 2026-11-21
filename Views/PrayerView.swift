@@ -521,10 +521,10 @@ struct PrayerView: View {
                                     .frame(width: 28)
 
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(option == .athan ? "Athan (Mishary Al-Afasy)" : option.label)
+                                    Text(option == .athan ? "Athan — \(notificationManager.selectedReciter.displayName)" : option.label)
                                         .font(.subheadline.weight(isSelected ? .bold : .medium))
                                         .foregroundStyle(primaryText)
-                                    Text(option.subtitle)
+                                    Text(option.subtitle(reciterName: notificationManager.selectedReciter.displayName))
                                         .font(.caption2)
                                         .foregroundStyle(secondaryText)
                                 }
