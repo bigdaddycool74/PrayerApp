@@ -146,29 +146,19 @@
       </div>
     </div>
 
-    <!-- ==================== TAB 1: PRAYER VIEW ==================== -->
-    <div id="prayerTabContent" class="flex-1 overflow-y-auto overflow-x-hidden px-5 pt-1.5 pb-3 space-y-3">
-      <!-- Clean Header Pill Bar (Location Only) -->
-      <div class="flex items-center justify-between">
-        <div class="app-card flex items-center gap-1.5 px-3.5 py-1.5 rounded-full">
-          <svg class="w-3.5 h-3.5" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
-            <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/>
-          </svg>
-          <span id="cityPillText" class="text-xs font-semibold">Montreal, QC</span>
-        </div>
-      </div>
+    <!-- ==================== TAB 1: PRAYER VIEW (SINGLE-SCREEN NO-SCROLL LAYOUT) ==================== -->
+    <div id="prayerTabContent" class="flex-1 overflow-hidden px-5 pt-2 pb-2 flex flex-col justify-between">
+      <!-- Compact Top Hero Card: Current Prayer Name on Left + Location Pill on Right -->
+      <div class="hero-card rounded-[22px] px-4 py-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h1 id="heroPrayerTitle" class="text-3xl font-bold tracking-tight">Dhuhr</h1>
 
-      <!-- Top Hero Card -->
-      <div class="hero-card rounded-[24px] p-4 space-y-3">
-        <div class="flex items-start justify-between">
-          <div>
-            <div class="flex items-center gap-2 mb-0.5">
-              <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--app-accent)"></span>
-              <span id="heroNowLabel" class="text-xs font-bold tracking-[0.14em] uppercase" style="color: var(--app-accent)">NOW: DHUHR</span>
-            </div>
-            <h1 id="heroPrayerTitle" class="text-3xl font-bold tracking-tight">Dhuhr</h1>
+          <div class="flex items-center gap-1.5 px-3 py-1 rounded-full border" style="background: rgba(255,255,255,0.05); border-color: var(--app-border)">
+            <svg class="w-3.5 h-3.5" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/>
+            </svg>
+            <span id="cityPillText" class="text-xs font-semibold">Montreal, QC</span>
           </div>
-          <span id="heroArabicTitle" class="font-serif text-3xl opacity-35">الظهر</span>
         </div>
 
         <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--app-border)">
@@ -878,9 +868,7 @@
       const hrs = Math.floor(diffMs / 3600000);
       const mins = Math.floor((diffMs % 3600000) / 60000);
 
-      document.getElementById('heroNowLabel').textContent = `NOW: ${activePrayer.name.toUpperCase()}`;
       document.getElementById('heroPrayerTitle').textContent = activePrayer.name;
-      document.getElementById('heroArabicTitle').textContent = ARABIC_NAMES[activePrayer.name] || "";
       document.getElementById('nextPrayerName').textContent = nextPrayer.name;
       document.getElementById('nextCountdownText').textContent = `${hrs}h ${String(mins).padStart(2, '0')}m`;
       document.getElementById('nextPrayerTimestamp').textContent = formatShortTime(nextTime);

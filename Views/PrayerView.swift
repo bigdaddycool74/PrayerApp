@@ -34,25 +34,23 @@ struct PrayerView: View {
         ZStack {
             bg.ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    headerBar(card: card, primaryText: primaryText, border: border, accent: accent)
-                    heroCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
-                    dateScrollerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
-                    scheduleListCard(
-                        isDark: isDark,
-                        card: card,
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        border: border,
-                        accent: accent
-                    )
-                    weeklyCompletionTrackerCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 32)
+            VStack(spacing: 12) {
+                heroCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                dateScrollerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                scheduleListCard(
+                    isDark: isDark,
+                    card: card,
+                    primaryText: primaryText,
+                    secondaryText: secondaryText,
+                    border: border,
+                    accent: accent
+                )
+                weeklyCompletionTrackerCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
         }
         .sheet(isPresented: $isShowingCalendarPicker) {
             CalendarPickerView()
@@ -87,55 +85,30 @@ struct PrayerView: View {
         }
     }
 
-    // MARK: - Top Header Bar
-
-    private func headerBar(card: Color, primaryText: Color, border: Color, accent: Color) -> some View {
-        HStack {
-            HStack(spacing: 6) {
-                Image(systemName: locationManager.isUsingFallback ? "location.slash.fill" : "location.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(accent)
-
-                Text(locationManager.cityName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(primaryText)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(card, in: Capsule())
-            .overlay(Capsule().stroke(border, lineWidth: 1))
-
-            Spacer()
-        }
-    }
-
-    // MARK: - Top Hero Card
+    // MARK: - Compact Top Hero Card (Current Prayer on Left + Location Pill on Right)
 
     private func heroCard(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(accent)
-                            .frame(width: 7, height: 7)
-
-                        Text("NOW: \(prayerManager.currentActivePrayer.rawValue.uppercased())")
-                            .font(.caption.weight(.bold))
-                            .tracking(1.4)
-                            .foregroundStyle(accent)
-                    }
-
-                    Text(prayerManager.currentActivePrayer.rawValue)
-                        .font(.system(size: 40, weight: .semibold, design: .rounded))
-                        .foregroundStyle(primaryText)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center) {
+                Text(prayerManager.currentActivePrayer.rawValue)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(primaryText)
 
                 Spacer()
 
-                Text(prayerManager.currentActivePrayer.arabicName)
-                    .font(.system(size: 28, weight: .medium, design: .serif))
-                    .foregroundStyle(primaryText.opacity(0.35))
+                HStack(spacing: 5) {
+                    Image(systemName: locationManager.isUsingFallback ? "location.slash.fill" : "location.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(accent)
+
+                    Text(locationManager.cityName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(primaryText.opacity(0.9))
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(primaryText.opacity(0.06), in: Capsule())
+                .overlay(Capsule().stroke(border, lineWidth: 1))
             }
 
             GeometryReader { geo in
@@ -183,7 +156,8 @@ struct PrayerView: View {
                     .foregroundStyle(secondaryText)
             }
         }
-        .padding(22)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
         .background(
             ZStack {
                 card
@@ -195,9 +169,9 @@ struct PrayerView: View {
                 )
             }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
     }
@@ -210,16 +184,16 @@ struct PrayerView: View {
                 stepDateWithSlideEffect(byDays: -1)
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(primaryText.opacity(0.85))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                     .background(primaryText.opacity(0.06), in: Circle())
             }
             .accessibilityLabel("Previous Day")
 
             Spacer()
 
-            VStack(spacing: 3) {
+            VStack(spacing: 2) {
                 HStack(spacing: 8) {
                     Button {
                         isShowingCalendarPicker = true
@@ -250,8 +224,8 @@ struct PrayerView: View {
                                     .font(.caption2.weight(.bold))
                             }
                             .foregroundStyle(.black)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3.5)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
                             .background(accent, in: Capsule())
                         }
                         .transition(.scale.combined(with: .opacity))
@@ -275,15 +249,15 @@ struct PrayerView: View {
                 stepDateWithSlideEffect(byDays: 1)
             } label: {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(primaryText.opacity(0.85))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                     .background(primaryText.opacity(0.06), in: Circle())
             }
             .accessibilityLabel("Next Day")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -302,7 +276,7 @@ struct PrayerView: View {
         border: Color,
         accent: Color
     ) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             ForEach(prayerManager.dailySchedule) { item in
                 prayerRow(
                     for: item,
@@ -313,11 +287,11 @@ struct PrayerView: View {
                 )
             }
         }
-        .padding(10)
-        .background(card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(8)
+        .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
         .id(prayerManager.dateKey(for: prayerManager.selectedDate))
@@ -378,7 +352,6 @@ struct PrayerView: View {
         let masterEnabled = notificationManager.isPrayerNotificationsEnabled
 
         return HStack(spacing: 12) {
-            // 1. Left Checkmark Circle (5 obligatory prayers only; Sunrise has horizon icon)
             if item.slot.isObligatoryPrayer {
                 Button {
                     withAnimation(.snappy(duration: 0.2)) {
@@ -400,7 +373,7 @@ struct PrayerView: View {
                                 .foregroundStyle(.black)
                         }
                     }
-                    .frame(width: 28, height: 28)
+                    .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -409,10 +382,9 @@ struct PrayerView: View {
                 Image(systemName: "sun.horizon.fill")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(secondaryText.opacity(0.5))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 26, height: 26)
             }
 
-            // 2. Prayer Name & NOW/NEXT Badge
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(item.slot.rawValue)
@@ -441,7 +413,6 @@ struct PrayerView: View {
 
             Spacer()
 
-            // 3. Formatted Prayer Time
             Text(prayerManager.formattedTime(item.time))
                 .font(.callout.monospacedDigit().weight(isHighlighted ? .semibold : .regular))
                 .foregroundStyle(
@@ -449,7 +420,6 @@ struct PrayerView: View {
                     item.isNext ? primaryText : secondaryText
                 )
 
-            // 4. Right Monochrome Neutral/Grey Notification Bell Button
             Button {
                 if masterEnabled {
                     activeNotificationSheetSlot = item.slot
@@ -468,23 +438,23 @@ struct PrayerView: View {
                             .foregroundStyle(PrayerNotificationMode.disabledMonochromeColor(isDark: isDark))
                     }
                 }
-                .frame(width: 32, height: 32)
+                .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(item.slot.rawValue) notification: \(masterEnabled ? notifMode.label : "Disabled")")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .fill(
                     item.isCurrent ? accent.opacity(0.14) :
                     item.isNext ? primaryText.opacity(0.05) : .clear
                 )
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .stroke(
                     item.isCurrent ? accent.opacity(0.45) :
                     item.isNext ? primaryText.opacity(0.10) : .clear,
@@ -595,50 +565,48 @@ struct PrayerView: View {
     ) -> some View {
         let weekItems = prayerManager.currentWeekTrackerItems
 
-        return VStack(spacing: 10) {
-            HStack(spacing: 0) {
-                ForEach(weekItems) { dayItem in
-                    Button {
-                        let delta = prayerManager.gregorianCalendar.dateComponents([.day], from: prayerManager.selectedDate, to: dayItem.date).day ?? 0
-                        if delta != 0 {
-                            stepDateWithSlideEffect(byDays: delta)
-                        }
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .stroke(primaryText.opacity(0.10), lineWidth: 3.5)
-                                .frame(width: 36, height: 36)
-
-                            if dayItem.completedCount > 0 {
-                                Circle()
-                                    .trim(from: 0, to: dayItem.progressFraction)
-                                    .stroke(
-                                        accent,
-                                        style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
-                                    )
-                                    .frame(width: 36, height: 36)
-                                    .rotationEffect(.degrees(-90))
-                            }
-
-                            Text(dayItem.shortDaySymbol)
-                                .font(.system(size: 12, weight: dayItem.isSelected || dayItem.isToday ? .heavy : .semibold, design: .rounded))
-                                .foregroundStyle(
-                                    dayItem.isSelected ? accent :
-                                    dayItem.completedCount == 5 ? accent : primaryText.opacity(0.8)
-                                )
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 2)
+        return HStack(spacing: 0) {
+            ForEach(weekItems) { dayItem in
+                Button {
+                    let delta = prayerManager.gregorianCalendar.dateComponents([.day], from: prayerManager.selectedDate, to: dayItem.date).day ?? 0
+                    if delta != 0 {
+                        stepDateWithSlideEffect(byDays: delta)
                     }
-                    .buttonStyle(.plain)
+                } label: {
+                    ZStack {
+                        Circle()
+                            .stroke(primaryText.opacity(0.10), lineWidth: 3.5)
+                            .frame(width: 34, height: 34)
+
+                        if dayItem.completedCount > 0 {
+                            Circle()
+                                .trim(from: 0, to: dayItem.progressFraction)
+                                .stroke(
+                                    accent,
+                                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                                )
+                                .frame(width: 34, height: 34)
+                                .rotationEffect(.degrees(-90))
+                        }
+
+                        Text(dayItem.shortDaySymbol)
+                            .font(.system(size: 12, weight: dayItem.isSelected || dayItem.isToday ? .heavy : .semibold, design: .rounded))
+                            .foregroundStyle(
+                                dayItem.isSelected ? accent :
+                                dayItem.completedCount == 5 ? accent : primaryText.opacity(0.8)
+                            )
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 1)
                 }
+                .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-        .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
     }
