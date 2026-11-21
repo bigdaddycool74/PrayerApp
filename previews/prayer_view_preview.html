@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pillars Prayer & Qibla — v0.0.1 Simulator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --app-bg: #090B0E;
+      --app-card: #13171D;
+      --app-text: #FFFFFF;
+      --app-muted: rgba(255, 255, 255, 0.58);
+      --app-border: rgba(255, 255, 255, 0.09);
+      --app-tab: rgba(10, 13, 16, 0.95);
+      --app-accent: #5CD6A6;
+      --app-accent-rgb: 92, 214, 166;
+    }
+    .day-theme {
+      --app-bg: #F3F5F8;
+      --app-card: #FFFFFF;
+      --app-text: #111827;
+      --app-muted: #64748B;
+      --app-border: rgba(15, 23, 42, 0.09);
+      --app-tab: rgba(255, 255, 255, 0.95);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      user-select: none;
+    }
+    .phone-frame {
+      width: 393px;
+      height: 828px;
+      background: var(--app-bg);
+      color: var(--app-text);
+      border-radius: 52px;
+      box-shadow: 0 25px 80px rgba(0, 0, 0, 0.75), 0 0 0 10px #1a1d24, 0 0 0 11px rgba(255,255,255,0.1);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.28s ease, color 0.28s ease;
+    }
+    .app-card {
+      background: var(--app-card);
+      border: 1px solid var(--app-border);
+      transition: background 0.25s ease, border-color 0.25s ease;
+    }
+    .hero-card {
+      background: radial-gradient(circle at 90% 10%, rgba(var(--app-accent-rgb), 0.20), transparent 65%), var(--app-card);
+      border: 1px solid var(--app-border);
+    }
+    .tab-bar {
+      background: var(--app-tab);
+      border-top: 1px solid var(--app-border);
+      backdrop-filter: blur(16px);
+    }
+    .compass-ring {
+      transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .schedule-drag-card {
+      cursor: grab;
+      touch-action: pan-y;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+    .schedule-drag-card:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] flex flex-col items-center justify-center p-4">
+
+  <!-- iPhone 15 Pro Frame -->
+  <div id="phoneFrame" class="phone-frame">
+    <!-- iOS Status Bar & Dynamic Island -->
+    <div class="pt-3.5 px-8 pb-2 flex items-center justify-between text-xs font-semibold tracking-tight">
+      <span>9:41</span>
+      <div class="w-28 h-7 bg-black rounded-full border border-white/10"></div>
+      <div class="flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 16 16"><path d="M1 11h2v4H1v-4zm4-3h2v7H5V8zm4-3h2v10H9V5zm4-3h2v13h-2V2z"/></svg>
+        <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h11a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zm16.5 2.5v3a1 1 0 001-1v-1a1 1 0 00-1-1z"/></svg>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 1: PRAYER VIEW ==================== -->
+    <div id="prayerTabContent" class="flex-1 overflow-y-auto px-5 pt-2 pb-4 space-y-3.5">
+      <!-- Clean Header Pill Bar (Location + Version 0.0.1) -->
+      <div class="flex items-center justify-between">
+        <div class="app-card flex items-center gap-1.5 px-3.5 py-1.5 rounded-full">
+          <svg class="w-3.5 h-3.5" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/>
+          </svg>
+          <span id="cityPillText" class="text-xs font-semibold">Montreal, QC</span>
+        </div>
+
+        <div class="app-card px-3 py-1 rounded-full text-xs font-mono" style="color: var(--app-muted)">
+          v0.0.1
+        </div>
+      </div>
+
+      <!-- Top Hero Card -->
+      <div class="hero-card rounded-[24px] p-5 space-y-3.5">
+        <div class="flex items-start justify-between">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--app-accent)"></span>
+              <span id="heroNowLabel" class="text-xs font-bold tracking-[0.14em] uppercase" style="color: var(--app-accent)">NOW: DHUHR</span>
+            </div>
+            <h1 id="heroPrayerTitle" class="text-4xl font-bold tracking-tight">Dhuhr</h1>
+          </div>
+          <span id="heroArabicTitle" class="font-serif text-3xl opacity-35">الظهر</span>
+        </div>
+
+        <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--app-border)">
+          <div class="h-full rounded-full transition-all duration-300" style="width: 42%; background: var(--app-accent)"></div>
+        </div>
+
+        <div class="flex items-center justify-between text-xs">
+          <div class="flex items-center gap-1.5">
+            <svg class="w-4 h-4" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clip-rule="evenodd"/>
+            </svg>
+            <span style="color: var(--app-muted)">Next:</span>
+            <span id="nextPrayerName" class="font-semibold">Asr</span>
+            <span style="color: var(--app-muted)">in</span>
+            <span id="nextCountdownText" class="font-semibold" style="color: var(--app-accent)">2h 14m</span>
+          </div>
+          <span id="nextPrayerTimestamp" class="text-xs font-mono" style="color: var(--app-muted)">2:15 PM</span>
+        </div>
+      </div>
+
+      <!-- Date Scroller Bar (< / > + Clickable Today Reset Pill) -->
+      <div class="app-card rounded-[18px] px-3.5 py-2.5 flex items-center justify-between">
+        <button id="prevDayBtn" class="w-9 h-9 rounded-full hover:opacity-80 active:scale-95 transition flex items-center justify-center" style="background: var(--app-border)" title="Previous Day">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+
+        <div class="flex flex-col items-center text-center">
+          <div class="flex items-center gap-2">
+            <span id="gregorianDateLabel" class="text-sm font-semibold">Sat, Nov 21, 2026</span>
+            <button id="todayResetPill" class="hidden text-xs font-bold uppercase tracking-wider text-black px-2.5 py-0.5 rounded-full hover:opacity-90 active:scale-95 transition shadow-sm" style="background: var(--app-accent)">
+              ↩ Today
+            </button>
+          </div>
+          <span id="hijriDateLabel" class="text-xs mt-0.5" style="color: var(--app-muted)">11 Jumada al-Thani 1448 AH</span>
+        </div>
+
+        <button id="nextDayBtn" class="w-9 h-9 rounded-full hover:opacity-80 active:scale-95 transition flex items-center justify-center" style="background: var(--app-border)" title="Next Day">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
+      <!-- Prayer Schedule List (Drag / Swipe Left or Right Directly on Prayers to Change Date!) -->
+      <div id="scheduleSwipeCard" class="app-card schedule-drag-card rounded-[24px] p-2.5 space-y-1 relative overflow-hidden" title="Drag left or right on the prayers to change date">
+        <div id="scheduleList" class="space-y-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <div class="flex items-center justify-center gap-1.5 text-xs pt-0.5" style="color: var(--app-muted)">
+        <span>⇄ Drag left/right on prayers to change date</span>
+        <span>•</span>
+        <span id="footerMethodLabel">ISNA</span>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 2: QIBLA VIEW ==================== -->
+    <div id="qiblaTabContent" class="hidden flex-1 flex-col justify-between px-6 py-4">
+      <div class="flex items-center justify-between">
+        <div class="app-card flex items-center gap-1.5 px-3.5 py-1.5 rounded-full">
+          <svg class="w-3.5 h-3.5" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/>
+          </svg>
+          <span id="qiblaCityLabel" class="text-xs font-semibold">Montreal, QC</span>
+        </div>
+        <span id="coordsLabel" class="text-xs font-mono" style="color: var(--app-muted)">45.5017°, -73.5673°</span>
+      </div>
+
+      <!-- Compass Dial -->
+      <div class="relative flex items-center justify-center my-auto">
+        <div class="absolute -top-3 w-1.5 h-5 rounded-full z-20" style="background: var(--app-accent)"></div>
+
+        <div id="outerHalo" class="w-[276px] h-[276px] rounded-full border-2 flex items-center justify-center transition-all" style="border-color: var(--app-accent)">
+          <div class="app-card w-[260px] h-[260px] rounded-full relative flex items-center justify-center">
+            <div id="compassRose" class="compass-ring w-full h-full rounded-full relative">
+              <span class="absolute top-3 left-1/2 -translate-x-1/2 text-xs font-extrabold text-red-500">N</span>
+              <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">E</span>
+              <span class="absolute bottom-3 left-1/2 -translate-x-1/2 text-xs font-bold opacity-70">S</span>
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">W</span>
+
+              <div id="qiblaNeedleWrapper" class="absolute inset-0">
+                <div class="flex flex-col items-center">
+                  <div id="needleTip" class="w-7 h-7 -mt-1 rounded-full flex items-center justify-center text-black font-bold text-xs" style="background: var(--app-accent)">
+                    ▲
+                  </div>
+                  <div id="needleShaft" class="w-1 h-20 rounded-full" style="background: linear-gradient(to bottom, var(--app-accent), transparent)"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="w-16 h-16 rounded-full flex flex-col items-center justify-center z-10 border" style="background: var(--app-bg); border-color: var(--app-accent)">
+              <span class="text-lg">🕋</span>
+              <span class="text-xs font-bold opacity-60 mt-0.5">Qibla</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Readout Card -->
+      <div class="app-card rounded-[24px] p-4 text-center space-y-2">
+        <div class="flex items-baseline justify-center gap-2">
+          <span id="bearingText" class="text-3xl font-bold tracking-tight">58° NE</span>
+          <span class="text-xs font-medium" style="color: var(--app-muted)">Qibla Bearing</span>
+        </div>
+
+        <div id="alignmentBadge" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold" style="background: rgba(var(--app-accent-rgb), 0.16); color: var(--app-accent)">
+          <span id="badgeDot" class="w-2 h-2 rounded-full" style="background: var(--app-accent)"></span>
+          <span id="alignmentStatusText">Aligned with the Kaaba in Mecca</span>
+        </div>
+      </div>
+
+      <!-- Heading Simulator -->
+      <div class="app-card rounded-[16px] px-4 py-3 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-medium" style="color: var(--app-muted)">Rotate Compass Heading</span>
+          <span id="headingValueLabel" class="font-mono font-semibold" style="color: var(--app-accent)">58°</span>
+        </div>
+        <input id="headingSlider" type="range" min="0" max="360" value="58" class="w-full cursor-pointer" style="accent-color: var(--app-accent)" />
+      </div>
+    </div>
+
+    <!-- ==================== TAB 3: SETTINGS VIEW ==================== -->
+    <div id="settingsTabContent" class="hidden flex-1 overflow-y-auto px-5 pt-2 pb-6 space-y-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
+        <p class="text-xs" style="color: var(--app-muted)">Theme, display mode, calculation authority & build info</p>
+      </div>
+
+      <!-- 1. Display Mode (Day Mode / Night Mode / Auto) & FastDi Themes -->
+      <div class="space-y-2">
+        <span class="text-xs font-bold tracking-wider uppercase px-1" style="color: var(--app-muted)">Appearance & Theme</span>
+        <div class="app-card rounded-[22px] p-4 space-y-4">
+          <!-- Day Mode / Night Mode / Auto -->
+          <div class="space-y-2">
+            <span class="text-xs font-semibold">Display Mode</span>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-mode="day" class="mode-btn py-2 px-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1" style="border-color: var(--app-border)">
+                <span>☀️</span><span>Day Mode</span>
+              </button>
+              <button data-mode="night" class="mode-btn py-2 px-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1" style="border-color: var(--app-border)">
+                <span>🌙</span><span>Night Mode</span>
+              </button>
+              <button data-mode="auto" class="mode-btn py-2 px-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1" style="border-color: var(--app-border)">
+                <span>◐</span><span>Auto</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Accent Theme Swatches -->
+          <div class="space-y-2 pt-1 border-t" style="border-color: var(--app-border)">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold">Accent Theme</span>
+              <span id="activeThemeName" class="text-xs font-semibold" style="color: var(--app-accent)">Emerald</span>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <button data-theme="Emerald" data-hex="#5CD6A6" data-rgb="92, 214, 166" class="theme-swatch w-9 h-9 rounded-full bg-[#5CD6A6] ring-2 ring-offset-2 ring-offset-black ring-white flex items-center justify-center text-black text-xs font-bold">✓</button>
+              <button data-theme="Desert Gold" data-hex="#E5B84B" data-rgb="229, 184, 75" class="theme-swatch w-9 h-9 rounded-full bg-[#E5B84B] flex items-center justify-center text-black text-xs font-bold"></button>
+              <button data-theme="Ocean Blue" data-hex="#38BDF8" data-rgb="56, 189, 248" class="theme-swatch w-9 h-9 rounded-full bg-[#38BDF8] flex items-center justify-center text-black text-xs font-bold"></button>
+              <button data-theme="Amethyst" data-hex="#A78BFA" data-rgb="167, 139, 250" class="theme-swatch w-9 h-9 rounded-full bg-[#A78BFA] flex items-center justify-center text-black text-xs font-bold"></button>
+              <button data-theme="Sunset Coral" data-hex="#FB7185" data-rgb="251, 113, 133" class="theme-swatch w-9 h-9 rounded-full bg-[#FB7185] flex items-center justify-center text-black text-xs font-bold"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Prayer Calculation Authority -->
+      <div class="space-y-2">
+        <span class="text-xs font-bold tracking-wider uppercase px-1" style="color: var(--app-muted)">Prayer Calculation Method</span>
+        <div class="app-card rounded-[22px] p-2.5 space-y-1">
+          <div id="methodOptionsContainer" class="space-y-1">
+            <!-- Populated dynamically -->
+          </div>
+          <div class="pt-2 mt-1 border-t px-3 py-2 flex items-center justify-between" style="border-color: var(--app-border)">
+            <div>
+              <div class="text-xs font-semibold">Hanafi Asr Calculation</div>
+              <div class="text-xs" style="color: var(--app-muted)">Later shadow ratio (2x)</div>
+            </div>
+            <input id="hanafiToggle" type="checkbox" class="w-4 h-4 cursor-pointer" style="accent-color: var(--app-accent)" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Location Presets -->
+      <div class="space-y-2">
+        <span class="text-xs font-bold tracking-wider uppercase px-1" style="color: var(--app-muted)">Location</span>
+        <div class="app-card rounded-[22px] p-3">
+          <select id="citySelect" class="w-full bg-transparent text-xs font-semibold p-1.5 rounded-xl border focus:outline-none cursor-pointer" style="border-color: var(--app-border); color: var(--app-text)">
+            <option value="45.5017,-73.5673,Montreal, QC" class="bg-[#13171D] text-white">Montreal, QC (Default)</option>
+            <option value="45.6066,-73.7124,Laval, QC" class="bg-[#13171D] text-white">Laval, QC</option>
+            <option value="40.7128,-74.0060,New York, US" class="bg-[#13171D] text-white">New York, US</option>
+            <option value="51.5074,-0.1278,London, UK" class="bg-[#13171D] text-white">London, UK</option>
+            <option value="21.4225,39.8262,Mecca, SA" class="bg-[#13171D] text-white">Mecca, SA</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 4. Incremental Version / Build Footer -->
+      <div class="text-center py-2 space-y-0.5">
+        <div class="text-xs font-semibold">Pillars Prayer & Qibla</div>
+        <div class="text-xs font-mono" style="color: var(--app-muted)">Version 0.0.1 (Build 1)</div>
+      </div>
+    </div>
+
+    <!-- ==================== BOTTOM 3-TAB BAR ==================== -->
+    <div class="tab-bar px-8 pt-2.5 pb-6 flex items-center justify-around">
+      <button id="bottomTabPrayer" class="flex flex-col items-center gap-1 transition" style="color: var(--app-accent)">
+        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+          <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"/>
+        </svg>
+        <span class="text-xs font-semibold">Prayer</span>
+      </button>
+
+      <button id="bottomTabQibla" class="flex flex-col items-center gap-1 transition" style="color: var(--app-muted)">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/>
+        </svg>
+        <span class="text-xs font-medium">Qibla</span>
+      </button>
+
+      <button id="bottomTabSettings" class="flex flex-col items-center gap-1 transition" style="color: var(--app-muted)">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span class="text-xs font-medium">Settings</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const KAABA_LAT = 21.4225;
+    const KAABA_LON = 39.8262;
+
+    let selectedOffsetDays = 0;
+    let currentLat = 45.5017;
+    let currentLon = -73.5673;
+    let currentCity = "Montreal, QC";
+    let currentMethod = "ISNA";
+    let useHanafi = false;
+    let currentHeading = 58;
+    let activeTab = "prayer";
+    let displayMode = "night"; // "day", "night", "auto"
+    let accentHex = "#5CD6A6";
+    let accentRgb = "92, 214, 166";
+
+    const METHODS = [
+      { key: "ISNA", name: "ISNA (North America)", desc: "15° Fajr / 15° Isha", fajr: 15, isha: 15 },
+      { key: "MWL", name: "Muslim World League", desc: "18° Fajr / 17° Isha", fajr: 18, isha: 17 },
+      { key: "UMM", name: "Umm al-Qura (Mecca)", desc: "18.5° Fajr / 90m Isha", fajr: 18.5, isha: 17 },
+      { key: "EGYPT", name: "Egyptian General Authority", desc: "19.5° Fajr / 17.5° Isha", fajr: 19.5, isha: 17.5 },
+      { key: "KARACHI", name: "Univ. of Islamic Sciences, Karachi", desc: "18° Fajr / 18° Isha", fajr: 18, isha: 18 }
+    ];
+
+    const ARABIC_NAMES = {
+      Fajr: "الفجر",
+      Sunrise: "الشروق",
+      Dhuhr: "الظهر",
+      Asr: "العصر",
+      Maghrib: "المغرب",
+      Isha: "العشاء"
+    };
+
+    function deg2rad(d) { return (d * Math.PI) / 180; }
+    function rad2deg(r) { return (r * 180) / Math.PI; }
+
+    function calculateGreatCircleQibla(lat, lon) {
+      const phi1 = deg2rad(lat);
+      const lam1 = deg2rad(lon);
+      const phi2 = deg2rad(KAABA_LAT);
+      const lam2 = deg2rad(KAABA_LON);
+      const dLam = lam2 - lam1;
+      const y = Math.sin(dLam) * Math.cos(phi2);
+      const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLam);
+      return (rad2deg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function cardinalForDegrees(deg) {
+      const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      return dirs[Math.round(deg / 45) % 8];
+    }
+
+    function computeScheduleForDate(date, lat, lon, methodKey) {
+      const startOfYear = new Date(date.getFullYear(), 0, 0);
+      const dayOfYear = Math.floor((date - startOfYear) / 86400000);
+      const gamma = (2 * Math.PI / 365) * (dayOfYear - 1);
+
+      const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma) - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+      const decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma) - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma);
+
+      const tzOffsetHours = -date.getTimezoneOffset() / 60;
+      const solarNoonMinutes = 720 - 4 * lon - eqTime + tzOffsetHours * 60;
+
+      function hourAngleForDepression(angleDeg) {
+        const cosHA = (Math.cos(deg2rad(90 + angleDeg)) - Math.sin(deg2rad(lat)) * Math.sin(decl)) / (Math.cos(deg2rad(lat)) * Math.cos(decl));
+        return rad2deg(Math.acos(Math.max(-1, Math.min(1, cosHA)))) * 4;
+      }
+
+      const shadowFactor = useHanafi ? 2 : 1;
+      const zenithNoon = Math.abs(deg2rad(lat) - decl);
+      const asrAlt = Math.atan(1 / (shadowFactor + Math.tan(zenithNoon)));
+      const cosAsr = (Math.sin(asrAlt) - Math.sin(deg2rad(lat)) * Math.sin(decl)) / (Math.cos(deg2rad(lat)) * Math.cos(decl));
+      const asrOffsetMin = rad2deg(Math.acos(Math.max(-1, Math.min(1, cosAsr)))) * 4;
+
+      const methodObj = METHODS.find(m => m.key === methodKey) || METHODS[0];
+      const fajrMin = solarNoonMinutes - hourAngleForDepression(methodObj.fajr);
+      const sunriseMin = solarNoonMinutes - hourAngleForDepression(0.833);
+      const dhuhrMin = solarNoonMinutes + 2;
+      const asrMin = solarNoonMinutes + asrOffsetMin;
+      const maghribMin = solarNoonMinutes + hourAngleForDepression(0.833);
+      const ishaMin = solarNoonMinutes + hourAngleForDepression(methodObj.isha);
+
+      function minutesToDate(baseDate, totalMinutes) {
+        const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), 0, 0, 0);
+        d.setMinutes(Math.round(totalMinutes));
+        return d;
+      }
+
+      return [
+        { name: "Fajr", time: minutesToDate(date, fajrMin) },
+        { name: "Sunrise", time: minutesToDate(date, sunriseMin) },
+        { name: "Dhuhr", time: minutesToDate(date, dhuhrMin) },
+        { name: "Asr", time: minutesToDate(date, asrMin) },
+        { name: "Maghrib", time: minutesToDate(date, maghribMin) },
+        { name: "Isha", time: minutesToDate(date, ishaMin) }
+      ];
+    }
+
+    function formatShortTime(d) {
+      return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+
+    function formatGregorian(d) {
+      return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function formatHijri(d) {
+      try {
+        return new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        }).format(d);
+      } catch (e) {
+        return "11 Jumada al-Thani 1448 AH";
+      }
+    }
+
+    function applyThemeVariables(todaySchedule, now) {
+      const root = document.documentElement;
+      root.style.setProperty('--app-accent', accentHex);
+      root.style.setProperty('--app-accent-rgb', accentRgb);
+
+      const phoneFrame = document.getElementById('phoneFrame');
+      let useDay = false;
+      if (displayMode === "day") {
+        useDay = true;
+      } else if (displayMode === "night") {
+        useDay = false;
+      } else {
+        // Auto: Day mode between Sunrise and Maghrib
+        const sunrise = todaySchedule[1].time;
+        const maghrib = todaySchedule[4].time;
+        useDay = (now >= sunrise && now < maghrib);
+      }
+
+      if (useDay) {
+        phoneFrame.classList.add('day-theme');
+      } else {
+        phoneFrame.classList.remove('day-theme');
+      }
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const isSel = btn.dataset.mode === displayMode;
+        btn.style.background = isSel ? accentHex : 'transparent';
+        btn.style.color = isSel ? '#000000' : 'var(--app-text)';
+      });
+    }
+
+    function renderMethodOptions() {
+      const container = document.getElementById('methodOptionsContainer');
+      container.innerHTML = '';
+      METHODS.forEach(m => {
+        const isSel = m.key === currentMethod;
+        const btn = document.createElement('button');
+        btn.className = "w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition";
+        btn.style.background = isSel ? `rgba(${accentRgb}, 0.14)` : 'transparent';
+        btn.innerHTML = `
+          <div>
+            <div class="text-xs font-semibold">${m.name}</div>
+            <div class="text-xs" style="color: var(--app-muted)">${m.desc}</div>
+          </div>
+          <span class="w-4 h-4 rounded-full flex items-center justify-center text-xs font-bold" style="border: 1.5px solid ${isSel ? accentHex : 'var(--app-muted)'}; background: ${isSel ? accentHex : 'transparent'}; color: #000">
+            ${isSel ? '✓' : ''}
+          </span>
+        `;
+        btn.addEventListener('click', () => {
+          currentMethod = m.key;
+          renderAll();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function renderAll() {
+      const now = new Date();
+      const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + selectedOffsetDays, 12, 0, 0);
+      const todaySchedule = computeScheduleForDate(now, currentLat, currentLon, currentMethod);
+
+      applyThemeVariables(todaySchedule, now);
+      renderMethodOptions();
+
+      document.getElementById('cityPillText').textContent = currentCity;
+      document.getElementById('qiblaCityLabel').textContent = currentCity;
+      document.getElementById('footerMethodLabel').textContent = currentMethod + (useHanafi ? " (Hanafi)" : "");
+      document.getElementById('gregorianDateLabel').textContent = formatGregorian(targetDate);
+      document.getElementById('hijriDateLabel').textContent = formatHijri(targetDate);
+
+      const resetPill = document.getElementById('todayResetPill');
+      if (selectedOffsetDays !== 0) {
+        resetPill.classList.remove('hidden');
+      } else {
+        resetPill.classList.add('hidden');
+      }
+
+      let activeIndex = 5;
+      for (let i = 0; i < todaySchedule.length; i++) {
+        if (now >= todaySchedule[i].time) activeIndex = i;
+      }
+      const nextIndex = (activeIndex + 1) % todaySchedule.length;
+
+      const activePrayer = todaySchedule[activeIndex];
+      const nextPrayer = todaySchedule[nextIndex];
+      let nextTime = nextPrayer.time;
+      if (nextIndex === 0 && now >= todaySchedule[5].time) {
+        const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
+        nextTime = computeScheduleForDate(tomorrow, currentLat, currentLon, currentMethod)[0].time;
+      }
+
+      const diffMs = Math.max(0, nextTime - now);
+      const hrs = Math.floor(diffMs / 3600000);
+      const mins = Math.floor((diffMs % 3600000) / 60000);
+
+      document.getElementById('heroNowLabel').textContent = `NOW: ${activePrayer.name.toUpperCase()}`;
+      document.getElementById('heroPrayerTitle').textContent = activePrayer.name;
+      document.getElementById('heroArabicTitle').textContent = ARABIC_NAMES[activePrayer.name] || "";
+      document.getElementById('nextPrayerName').textContent = nextPrayer.name;
+      document.getElementById('nextCountdownText').textContent = `${hrs}h ${String(mins).padStart(2, '0')}m`;
+      document.getElementById('nextPrayerTimestamp').textContent = formatShortTime(nextTime);
+
+      const schedule = computeScheduleForDate(targetDate, currentLat, currentLon, currentMethod);
+      const listEl = document.getElementById('scheduleList');
+      listEl.innerHTML = '';
+
+      schedule.forEach((item, idx) => {
+        const isCurrent = selectedOffsetDays === 0 && idx === activeIndex;
+        const isNext = selectedOffsetDays === 0 && idx === nextIndex;
+
+        const row = document.createElement('div');
+        row.className = "flex items-center justify-between px-4 py-3 rounded-[16px] transition";
+        if (isCurrent) {
+          row.style.background = `rgba(${accentRgb}, 0.16)`;
+          row.style.border = `1px solid rgba(${accentRgb}, 0.45)`;
+        } else if (isNext) {
+          row.style.background = `var(--app-border)`;
+          row.style.border = `1px solid var(--app-border)`;
+        } else {
+          row.style.border = "1px solid transparent";
+        }
+
+        row.innerHTML = `
+          <div class="flex items-center gap-3">
+            <span class="w-2 h-2 rounded-full" style="background: ${isCurrent ? accentHex : isNext ? 'var(--app-text)' : 'var(--app-muted)'}"></span>
+            <span class="text-sm ${isCurrent || isNext ? 'font-semibold' : 'opacity-80'}">${item.name}</span>
+            ${isCurrent ? `<span class="text-xs font-extrabold tracking-wider text-black px-2 py-0.5 rounded-full" style="background: ${accentHex}">NOW</span>` : ''}
+            ${isNext ? `<span class="text-xs font-bold tracking-wider px-2 py-0.5 rounded-full" style="background: rgba(${accentRgb}, 0.2); color: ${accentHex}">NEXT</span>` : ''}
+          </div>
+          <span class="text-sm font-mono ${isCurrent || isNext ? 'font-semibold' : 'opacity-70'}" style="color: ${isCurrent ? accentHex : 'var(--app-text)'}">
+            ${formatShortTime(item.time)}
+          </span>
+        `;
+        listEl.appendChild(row);
+      });
+
+      // Qibla Compass
+      const qibla = calculateGreatCircleQibla(currentLat, currentLon);
+      const roundedQibla = Math.round(qibla);
+      const cardinal = cardinalForDegrees(qibla);
+
+      document.getElementById('coordsLabel').textContent = `${currentLat.toFixed(4)}°, ${currentLon.toFixed(4)}°`;
+      document.getElementById('bearingText').textContent = `${roundedQibla}° ${cardinal}`;
+      document.getElementById('headingValueLabel').textContent = `${Math.round(currentHeading)}°`;
+
+      document.getElementById('qiblaNeedleWrapper').style.transform = `rotate(${qibla}deg)`;
+      document.getElementById('compassRose').style.transform = `rotate(${-currentHeading}deg)`;
+
+      const delta = Math.abs(((qibla - currentHeading + 540) % 360) - 180);
+      const aligned = delta <= 4;
+
+      const outerHalo = document.getElementById('outerHalo');
+      const statusText = document.getElementById('alignmentStatusText');
+
+      if (aligned) {
+        outerHalo.style.borderColor = accentHex;
+        outerHalo.style.boxShadow = `0 0 36px rgba(${accentRgb}, 0.45)`;
+        statusText.textContent = "Aligned with the Kaaba in Mecca";
+      } else {
+        outerHalo.style.borderColor = "var(--app-border)";
+        outerHalo.style.boxShadow = "none";
+        statusText.textContent = `Rotate toward ${roundedQibla}° ${cardinal} (Heading: ${Math.round(currentHeading)}°)`;
+      }
+
+      // Tab bar highlight
+      ['prayer', 'qibla', 'settings'].forEach(t => {
+        const btn = document.getElementById('bottomTab' + t.charAt(0).toUpperCase() + t.slice(1));
+        btn.style.color = (activeTab === t) ? accentHex : 'var(--app-muted)';
+      });
+    }
+
+    function stepDateWithAnimation(deltaDays) {
+      const card = document.getElementById('scheduleSwipeCard');
+      const exitX = deltaDays > 0 ? -28 : 28;
+      card.style.transform = `translateX(${exitX}px)`;
+      card.style.opacity = '0.5';
+      setTimeout(() => {
+        selectedOffsetDays += deltaDays;
+        renderAll();
+        card.style.transform = 'translateX(0px)';
+        card.style.opacity = '1';
+      }, 110);
+    }
+
+    document.getElementById('prevDayBtn').addEventListener('click', () => stepDateWithAnimation(-1));
+    document.getElementById('nextDayBtn').addEventListener('click', () => stepDateWithAnimation(1));
+
+    document.getElementById('todayResetPill').addEventListener('click', () => {
+      selectedOffsetDays = 0;
+      renderAll();
+    });
+
+    // Direct Horizontal Drag / Swipe on Prayer Schedule List Card
+    const swipeCard = document.getElementById('scheduleSwipeCard');
+    let dragStartX = null;
+    let isDraggingCard = false;
+
+    swipeCard.addEventListener('pointerdown', (e) => {
+      dragStartX = e.clientX;
+      isDraggingCard = true;
+      swipeCard.setPointerCapture(e.pointerId);
+    });
+
+    swipeCard.addEventListener('pointermove', (e) => {
+      if (!isDraggingCard || dragStartX === null) return;
+      const dx = e.clientX - dragStartX;
+      swipeCard.style.transform = `translateX(${dx * 0.42}px)`;
+    });
+
+    swipeCard.addEventListener('pointerup', (e) => {
+      if (!isDraggingCard || dragStartX === null) return;
+      const dx = e.clientX - dragStartX;
+      isDraggingCard = false;
+      dragStartX = null;
+      if (dx < -40) {
+        stepDateWithAnimation(1);
+      } else if (dx > 40) {
+        stepDateWithAnimation(-1);
+      } else {
+        swipeCard.style.transform = 'translateX(0px)';
+      }
+    });
+
+    // Horizontal trackpad wheel scroll on prayers card
+    let wheelCooldown = false;
+    swipeCard.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 18 && !wheelCooldown) {
+        e.preventDefault();
+        wheelCooldown = true;
+        stepDateWithAnimation(e.deltaX > 0 ? 1 : -1);
+        setTimeout(() => { wheelCooldown = false; }, 320);
+      }
+    }, { passive: false });
+
+    // Settings Controls
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        displayMode = btn.dataset.mode;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('.theme-swatch').forEach(swatch => {
+      swatch.addEventListener('click', () => {
+        accentHex = swatch.dataset.hex;
+        accentRgb = swatch.dataset.rgb;
+        document.getElementById('activeThemeName').textContent = swatch.dataset.theme;
+        document.querySelectorAll('.theme-swatch').forEach(s => {
+          s.textContent = '';
+          s.classList.remove('ring-2', 'ring-offset-2', 'ring-offset-black', 'ring-white');
+        });
+        swatch.textContent = '✓';
+        swatch.classList.add('ring-2', 'ring-offset-2', 'ring-offset-black', 'ring-white');
+        renderAll();
+      });
+    });
+
+    document.getElementById('hanafiToggle').addEventListener('change', (e) => {
+      useHanafi = e.target.checked;
+      renderAll();
+    });
+
+    document.getElementById('citySelect').addEventListener('change', (e) => {
+      const parts = e.target.value.split(',');
+      currentLat = parseFloat(parts[0]);
+      currentLon = parseFloat(parts[1]);
+      currentCity = parts.slice(2).join(',').trim();
+      const qibla = Math.round(calculateGreatCircleQibla(currentLat, currentLon));
+      currentHeading = qibla;
+      document.getElementById('headingSlider').value = qibla;
+      renderAll();
+    });
+
+    document.getElementById('headingSlider').addEventListener('input', (e) => {
+      currentHeading = parseFloat(e.target.value);
+      renderAll();
+    });
+
+    // Bottom 3-Tab Switcher
+    function switchTab(tab) {
+      activeTab = tab;
+      const p = document.getElementById('prayerTabContent');
+      const q = document.getElementById('qiblaTabContent');
+      const s = document.getElementById('settingsTabContent');
+
+      p.classList.add('hidden');
+      q.classList.add('hidden');
+      q.classList.remove('flex');
+      s.classList.add('hidden');
+
+      if (tab === 'prayer') {
+        p.classList.remove('hidden');
+      } else if (tab === 'qibla') {
+        q.classList.remove('hidden');
+        q.classList.add('flex');
+      } else if (tab === 'settings') {
+        s.classList.remove('hidden');
+      }
+      renderAll();
+    }
+
+    document.getElementById('bottomTabPrayer').addEventListener('click', () => switchTab('prayer'));
+    document.getElementById('bottomTabQibla').addEventListener('click', () => switchTab('qibla'));
+    document.getElementById('bottomTabSettings').addEventListener('click', () => switchTab('settings'));
+
+    renderAll();
+  </script>
+</body>
+</html>

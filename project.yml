@@ -1,0 +1,46 @@
+name: PillarsPrayer
+options:
+  bundleIdPrefix: com.pillars.prayer
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "15.0"
+  generateEmptyDirectories: true
+
+packages:
+  Adhan:
+    url: https://github.com/batoulapps/Adhan-Swift
+    from: 1.4.0
+
+targets:
+  PillarsPrayer:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: .
+        excludes:
+          - "previews/**"
+          - "project.yml"
+          - "README.md"
+          - ".github/**"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Pillars Prayer
+        CFBundleShortVersionString: "0.0.1"
+        CFBundleVersion: "1"
+        UILaunchScreen:
+          UIColorName: ""
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSLocationWhenInUseUsageDescription: "Your location is used locally on-device to calculate accurate astronomical prayer times and Qibla direction."
+    settings:
+      base:
+        SWIFT_VERSION: "5.9"
+        PRODUCT_BUNDLE_IDENTIFIER: com.pillars.prayer.app
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.0.1"
+        CURRENT_PROJECT_VERSION: "1"
+    dependencies:
+      - package: Adhan
+        product: Adhan

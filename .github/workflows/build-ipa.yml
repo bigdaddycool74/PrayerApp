@@ -1,0 +1,88 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build & Package Unsigned IPA
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Incremental Version & Build Number
+        id: version
+        run: |
+          BUILD_NUM="${{ github.run_number }}"
+          APP_VERSION="0.0.${BUILD_NUM}"
+          echo "build_num=${BUILD_NUM}" >> $GITHUB_OUTPUT
+          echo "app_version=${APP_VERSION}" >> $GITHUB_OUTPUT
+          echo "Setting version to ${APP_VERSION} (Build ${BUILD_NUM})"
+
+          sed -i '' "s/CFBundleShortVersionString: \"[0-9.]*\"/CFBundleShortVersionString: \"${APP_VERSION}\"/g" project.yml
+          sed -i '' "s/MARKETING_VERSION: \"[0-9.]*\"/MARKETING_VERSION: \"${APP_VERSION}\"/g" project.yml
+          sed -i '' "s/CFBundleVersion: \"[0-9]*\"/CFBundleVersion: \"${BUILD_NUM}\"/g" project.yml
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \"[0-9]*\"/CURRENT_PROJECT_VERSION: \"${BUILD_NUM}\"/g" project.yml
+
+      - name: Generate Xcode Project with XcodeGen
+        run: |
+          if ! command -v xcodegen &> /dev/null; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+
+      - name: Resolve Swift Package Dependencies
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project PillarsPrayer.xcodeproj \
+            -scheme PillarsPrayer
+
+      - name: Build Unsigned iOS Archive
+        run: |
+          xcodebuild clean build \
+            -project PillarsPrayer.xcodeproj \
+            -scheme PillarsPrayer \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Package Payload into Unsigned .ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/PillarsPrayer.app Payload/
+          zip -r PillarsPrayer-v${{ steps.version.outputs.app_version }}.ipa Payload
+          cp PillarsPrayer-v${{ steps.version.outputs.app_version }}.ipa PillarsPrayer.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PillarsPrayer-v${{ steps.version.outputs.app_version }}-ipa
+          path: |
+            PillarsPrayer.ipa
+            PillarsPrayer-v${{ steps.version.outputs.app_version }}.ipa
+          retention-days: 90
+
+      - name: Publish GitHub Release with Sideloadable IPA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.app_version }}
+          name: Pillars Prayer v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
+          body: |
+            ### Pillars Prayer & Qibla — v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
+            Unsigned iOS `.ipa` ready for sideloading via AltStore, SideStore, Sideloadly, or Feather.
+          files: |
+            PillarsPrayer.ipa
+            PillarsPrayer-v${{ steps.version.outputs.app_version }}.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
