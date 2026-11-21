@@ -883,7 +883,8 @@
       schedule.forEach((item, idx) => {
         const isCurrent = selectedOffsetDays === 0 && idx === activeIndex;
         const isNext = selectedOffsetDays === 0 && idx === nextIndex;
-        const isDone = item.isObligatory && dayCompletedSet.has(item.name);
+        const canTrack = item.isObligatory && (item.time <= now);
+        const isDone = canTrack && dayCompletedSet.has(item.name);
 
         const savedModeKey = prayerNotifModes[item.name] || 'athan';
         const activeSpec = isPrayerNotificationsEnabled ? NOTIF_MODE_SPECS[savedModeKey] : NOTIF_MODE_SPECS.disabled;
@@ -901,9 +902,11 @@
         }
 
         const leftControlHTML = item.isObligatory
-          ? `<button data-prayer="${item.name}" class="prayer-check-btn w-6 h-6 rounded-full flex items-center justify-center transition hover:scale-110 active:scale-95" style="border: 2px solid ${isDone ? accentHex : 'var(--app-muted)'}; background: ${isDone ? accentHex : 'transparent'}; color: #000">
-               ${isDone ? '<span class="text-xs font-black">✓</span>' : ''}
-             </button>`
+          ? (canTrack
+              ? `<button data-prayer="${item.name}" class="prayer-check-btn w-6 h-6 rounded-full flex items-center justify-center transition hover:scale-110 active:scale-95" style="border: 2px solid ${isDone ? accentHex : 'var(--app-muted)'}; background: ${isDone ? accentHex : 'transparent'}; color: #000" title="Mark ${item.name} completed">
+                   ${isDone ? '<span class="text-xs font-black">✓</span>' : ''}
+                 </button>`
+              : `<span class="w-6 h-6 rounded-full flex items-center justify-center opacity-20 cursor-not-allowed" style="border: 1.8px solid var(--app-muted)" title="Future prayer — cannot be tracked yet"></span>`)
           : `<span class="w-6 h-6 flex items-center justify-center text-xs opacity-45" title="Sunrise (Not an obligatory prayer)">☀️</span>`;
 
         row.innerHTML = `

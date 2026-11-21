@@ -253,10 +253,17 @@ final class PrayerManager: ObservableObject {
         timeFormatter.string(from: date)
     }
 
-    // MARK: - Prayer Completion Tracking (5 Daily Prayers)
+    // MARK: - Prayer Completion Tracking (5 Daily Prayers — Past & Present Only)
 
     func dateKey(for date: Date) -> String {
         dayKeyFormatter.string(from: date)
+    }
+
+    /// Returns true only if `item.slot` is one of the 5 obligatory prayers AND its scheduled timestamp
+    /// has already arrived (`item.time <= now`). Future prayers today and any future dates cannot be tracked.
+    func canTrackPrayer(_ item: ScheduledPrayerItem, now: Date = Date()) -> Bool {
+        guard item.slot.isObligatoryPrayer else { return false }
+        return item.time <= now
     }
 
     func isPrayerCompleted(_ slot: PrayerSlot, on date: Date? = nil) -> Bool {
@@ -267,7 +274,16 @@ final class PrayerManager: ObservableObject {
 
     func togglePrayerCompletion(_ slot: PrayerSlot, on date: Date? = nil) {
         guard slot.isObligatoryPrayer else { return }
-        let key = dateKey(for: date ?? selectedDate)
+        let targetDate = date ?? selectedDate
+        let now = Date()
+
+        // Guard against tracking any prayer whose scheduled timestamp is still in the future
+        if let scheduledItem = scheduleItems(for: targetDate).first(where: { $0.slot == slot }),
+           scheduledItem.time > now {
+            return
+        }
+
+        let key = dateKey(for: targetDate)
         var set = completedLog[key] ?? []
         if set.contains(slot.rawValue) {
             set.remove(slot.rawValue)

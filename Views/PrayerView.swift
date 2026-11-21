@@ -347,20 +347,25 @@ struct PrayerView: View {
         accent: Color
     ) -> some View {
         let isHighlighted = item.isCurrent || item.isNext
-        let isCompleted = prayerManager.isPrayerCompleted(item.slot)
+        let canTrack = prayerManager.canTrackPrayer(item)
+        let isCompleted = canTrack && prayerManager.isPrayerCompleted(item.slot)
         let notifMode = notificationManager.mode(for: item.slot)
         let masterEnabled = notificationManager.isPrayerNotificationsEnabled
 
         return HStack(spacing: 12) {
             if item.slot.isObligatoryPrayer {
                 Button {
+                    guard canTrack else { return }
                     withAnimation(.snappy(duration: 0.2)) {
                         prayerManager.togglePrayerCompletion(item.slot)
                     }
                 } label: {
                     ZStack {
                         Circle()
-                            .stroke(isCompleted ? accent : secondaryText.opacity(0.45), lineWidth: 1.8)
+                            .stroke(
+                                isCompleted ? accent : secondaryText.opacity(canTrack ? 0.45 : 0.16),
+                                lineWidth: 1.8
+                            )
                             .frame(width: 22, height: 22)
 
                         if isCompleted {
@@ -377,6 +382,7 @@ struct PrayerView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(!canTrack)
                 .sensoryFeedback(.impact(weight: .light), trigger: isCompleted)
             } else {
                 Image(systemName: "sun.horizon.fill")
