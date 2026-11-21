@@ -73,16 +73,13 @@ jobs:
         run: |
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/PrayerAndQibla.app Payload/
-          zip -r PrayerAndQibla-v${{ steps.version.outputs.app_version }}.ipa Payload
-          cp PrayerAndQibla-v${{ steps.version.outputs.app_version }}.ipa PrayerAndQibla.ipa
+          zip -r PrayerApp.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PrayerAndQibla-v${{ steps.version.outputs.app_version }}-ipa
-          path: |
-            PrayerAndQibla.ipa
-            PrayerAndQibla-v${{ steps.version.outputs.app_version }}.ipa
+          name: PrayerApp-ipa
+          path: PrayerApp.ipa
           retention-days: 90
 
       - name: Publish GitHub Release with Sideloadable IPA
@@ -92,9 +89,7 @@ jobs:
           name: Prayer & Qibla v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
           body: |
             ### Prayer & Qibla — v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
-            Unsigned iOS `.ipa` ready for sideloading via AltStore, SideStore, Sideloadly, or Feather.
-          files: |
-            PrayerAndQibla.ipa
-            PrayerAndQibla-v${{ steps.version.outputs.app_version }}.ipa
+            Unsigned iOS `PrayerApp.ipa` ready for sideloading via AltStore, SideStore, Sideloadly, or Feather.
+          files: PrayerApp.ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
