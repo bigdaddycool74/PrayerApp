@@ -69,11 +69,27 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             AD_HOC_CODE_SIGNING_ALLOWED=YES
 
-      - name: Package Payload into Unsigned .ipa
+      - name: Package Payload into Clean Unsigned PrayerApp.ipa
         run: |
+          rm -rf Payload PrayerApp.ipa
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/PrayerAndQibla.app Payload/
-          zip -r PrayerApp.ipa Payload
+          cp -R build/Build/Products/Release-iphoneos/PrayerAndQibla.app Payload/PrayerAndQibla.app
+
+          # Ensure no hidden dotfiles (.git, .DS_Store, etc.) exist inside the .app bundle
+          find Payload/PrayerAndQibla.app -name ".*" -exec rm -rf {} +
+
+          # Verify Info.plist inside the compiled .app bundle
+          /usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" Payload/PrayerAndQibla.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/PrayerAndQibla.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleName" Payload/PrayerAndQibla.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundlePackageType" Payload/PrayerAndQibla.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Payload/PrayerAndQibla.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Payload/PrayerAndQibla.app/Info.plist
+
+          echo "Contents of Payload/PrayerAndQibla.app:"
+          ls -la Payload/PrayerAndQibla.app
+
+          zip -r -y PrayerApp.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
@@ -89,7 +105,7 @@ jobs:
           name: Prayer & Qibla v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
           body: |
             ### Prayer & Qibla — v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
-            Unsigned iOS `PrayerApp.ipa` ready for sideloading via AltStore, SideStore, Sideloadly, or Feather.
+            Unsigned iOS `PrayerApp.ipa` (`com.bigdaddycool74.PrayerApp`) ready for sideloading via FlareStore, AltStore, SideStore, Sideloadly, or Feather.
           files: PrayerApp.ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
