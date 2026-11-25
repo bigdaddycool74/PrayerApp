@@ -16,8 +16,7 @@ struct QiblaView: View {
     }
 
     private var isAligned: Bool {
-        let diff = abs((qiblaBearing - activeHeading + 540).truncatingRemainder(dividingBy: 360) - 180)
-        return diff <= 4.0
+        locationManager.isAlignedWithQibla
     }
 
     var body: some View {

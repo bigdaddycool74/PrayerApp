@@ -339,20 +339,33 @@ struct CalendarPickerView: View {
         }
     }
 
-    private func primaryMonthTitle(for monthStart: Date) -> String {
+    private static let westernMonthFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.calendar = activeCalendar
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
+        formatter.calendar = cal
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = calendarSystem == .western ? "MMMM yyyy" : "MMMM yyyy 'AH'"
+        formatter.dateFormat = "MMMM yyyy"
+        return formatter
+    }()
+
+    private static let hijriMonthFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        var cal = Calendar(identifier: .islamicUmmAlQura)
+        cal.firstWeekday = 2
+        formatter.calendar = cal
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMMM yyyy 'AH'"
+        return formatter
+    }()
+
+    private func primaryMonthTitle(for monthStart: Date) -> String {
+        let formatter = (calendarSystem == .western) ? Self.westernMonthFormatter : Self.hijriMonthFormatter
         return formatter.string(from: monthStart)
     }
 
     private func secondaryMonthSubtitle(for monthStart: Date) -> String {
-        let formatter = DateFormatter()
-        let secondaryCal = (calendarSystem == .western) ? prayerManager.hijriCalendar : prayerManager.gregorianCalendar
-        formatter.calendar = secondaryCal
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = calendarSystem == .western ? "MMMM yyyy 'AH'" : "MMMM yyyy"
+        let formatter = (calendarSystem == .western) ? Self.hijriMonthFormatter : Self.westernMonthFormatter
         return formatter.string(from: monthStart)
     }
 }

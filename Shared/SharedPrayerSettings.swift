@@ -350,32 +350,52 @@ enum SharedPrayerCalculator {
         return PrayerTimes(coordinates: coords, date: comps, calculationParameters: params)
     }
 
-    static func hijriDateString(for date: Date) -> String {
+    private static let hijriFullFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = hijriCalendar
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "d MMMM yyyy 'AH'"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private static let hijriDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = hijriCalendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "d"
+        return formatter
+    }()
+
+    private static let hijriMonthYearFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = hijriCalendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMMM yyyy 'AH'"
+        return formatter
+    }()
+
+    private static let timeWithPeriodFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        return formatter
+    }()
+
+    private static let timeWithoutPeriodFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm"
+        return formatter
+    }()
+
+    static func hijriDateString(for date: Date) -> String {
+        hijriFullFormatter.string(from: date)
     }
 
     static func hijriDayAndMonthYear(for date: Date) -> (day: String, monthYear: String) {
-        let dayFormatter = DateFormatter()
-        dayFormatter.calendar = hijriCalendar
-        dayFormatter.locale = Locale(identifier: "en_US_POSIX")
-        dayFormatter.dateFormat = "d"
-
-        let restFormatter = DateFormatter()
-        restFormatter.calendar = hijriCalendar
-        restFormatter.locale = Locale(identifier: "en_US_POSIX")
-        restFormatter.dateFormat = "MMMM yyyy 'AH'"
-
-        return (dayFormatter.string(from: date), restFormatter.string(from: date))
+        (hijriDayFormatter.string(from: date), hijriMonthYearFormatter.string(from: date))
     }
 
     static func formattedTime(_ date: Date, includePeriod: Bool = true) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = includePeriod ? "h:mm a" : "h:mm"
-        return formatter.string(from: date)
+        (includePeriod ? timeWithPeriodFormatter : timeWithoutPeriodFormatter).string(from: date)
     }
 
     static func themeAccentColor(rawValue: String) -> Color {

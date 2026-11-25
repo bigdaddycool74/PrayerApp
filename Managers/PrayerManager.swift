@@ -29,17 +29,6 @@ enum PrayerSlot: String, CaseIterable, Identifiable {
         }
     }
 
-    var systemIcon: String {
-        switch self {
-        case .fajr: return "sunrise.fill"
-        case .sunrise: return "sun.horizon.fill"
-        case .dhuhr: return "sun.max.fill"
-        case .asr: return "sun.min.fill"
-        case .maghrib: return "sunset.fill"
-        case .isha: return "moon.stars.fill"
-        }
-    }
-
     init?(from adhanPrayer: Prayer) {
         switch adhanPrayer {
         case .fajr: self = .fajr

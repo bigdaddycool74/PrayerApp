@@ -107,9 +107,6 @@ final class NotificationManager: NSObject, ObservableObject {
     /// Per-prayer notification mode dictionary keyed by `PrayerSlot.rawValue`.
     @Published private(set) var modesByPrayer: [String: PrayerNotificationMode] = [:]
 
-    /// System authorization status from `UNUserNotificationCenter`.
-    @Published private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
-
     /// Visual highlight pulse trigger when navigating to Settings via "Turn On & Fix".
     @Published var shouldHighlightMasterToggle: Bool = false
 
@@ -138,9 +135,6 @@ final class NotificationManager: NSObject, ObservableObject {
 
         super.init()
         loadSavedModes()
-        Task {
-            await refreshAuthorizationStatus()
-        }
     }
 
     // MARK: - In-App Athan Audio Preview (`AVAudioPlayer`)
@@ -250,26 +244,15 @@ final class NotificationManager: NSObject, ObservableObject {
     func requestAuthorizationAndReschedule() {
         Task {
             let center = UNUserNotificationCenter.current()
-            do {
-                let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
-                await refreshAuthorizationStatus()
-                if granted {
-                    await rescheduleNotifications()
-                }
-            } catch {
-                await refreshAuthorizationStatus()
+            if let granted = try? await center.requestAuthorization(options: [.alert, .sound, .badge]),
+               granted {
+                await rescheduleNotifications()
             }
         }
     }
 
-    func refreshAuthorizationStatus() async {
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        self.authorizationStatus = settings.authorizationStatus
-    }
-
-    func cancelAllPendingPrayerNotifications() {
-        let center = UNUserNotificationCenter.current()
-        center.removeAllPendingNotificationRequests()
+    private func cancelAllPendingPrayerNotifications() {
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
     }
 
     /// Schedules local `UNCalendarNotificationTrigger` notifications for the next 9 days

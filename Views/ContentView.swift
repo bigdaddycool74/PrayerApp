@@ -8,7 +8,6 @@ enum AppTab: Hashable {
 
 struct ContentView: View {
     @EnvironmentObject private var themeManager: ThemeManager
-    @EnvironmentObject private var notificationManager: NotificationManager
     @State private var selectedTab: AppTab = .prayer
 
     var body: some View {
@@ -32,7 +31,6 @@ struct ContentView: View {
                 .tag(AppTab.settings)
         }
         .tint(themeManager.accentColor)
-        .preferredColorScheme(themeManager.appearanceMode.colorScheme)
     }
 }
 

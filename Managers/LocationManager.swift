@@ -17,9 +17,6 @@ final class LocationManager: NSObject, ObservableObject {
     /// Human-readable city and country name.
     @Published private(set) var cityName: String = "Montreal, QC"
 
-    /// Authorization status for location services.
-    @Published private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
-
     /// Live compass heading in degrees (0° = True North, 90° = East).
     @Published private(set) var headingDegrees: Double = 0.0
 
@@ -79,7 +76,6 @@ final class LocationManager: NSObject, ObservableObject {
 
     func requestAccess() {
         let status = clManager.authorizationStatus
-        authorizationStatus = status
 
         switch status {
         case .notDetermined:
@@ -96,11 +92,6 @@ final class LocationManager: NSObject, ObservableObject {
         if CLLocationManager.headingAvailable() {
             clManager.startUpdatingHeading()
         }
-    }
-
-    func stopTracking() {
-        clManager.stopUpdatingLocation()
-        clManager.stopUpdatingHeading()
     }
 
     /// Manually select a city preset (or fallback).
@@ -188,7 +179,6 @@ extension LocationManager: CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         Task { @MainActor in
-            self.authorizationStatus = status
             if status == .authorizedWhenInUse || status == .authorizedAlways {
                 self.startTracking()
             }
