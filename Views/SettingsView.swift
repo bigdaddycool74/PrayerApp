@@ -23,6 +23,7 @@ struct SettingsView: View {
 
     @State private var navigationPath: [SettingsSectionDestination] = []
     @State private var isShowingTajweedLegend: Bool = false
+    @State private var draftFontSize: Double = 32
 
     var body: some View {
         let isDark = themeManager.isDark(systemScheme: systemScheme)
@@ -543,14 +544,14 @@ struct SettingsView: View {
                     .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
 
-                    // Live Font Size Slider Card (Matches Screen 2)
+                    // Live Font Size Slider Card (120fps local draft state — commits cleanly on release)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(alignment: .center) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Font Size")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(primaryText)
-                                Text("\(Int(quranManager.fontSize)) pt")
+                                Text("\(Int(draftFontSize)) pt")
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(secondaryText)
                             }
@@ -558,17 +559,34 @@ struct SettingsView: View {
                             Spacer()
 
                             Text("سُورَةُ")
-                                .font(quranManager.scriptStyle.swiftUIFont(size: CGFloat(quranManager.fontSize)))
+                                .font(quranManager.scriptStyle.swiftUIFont(size: CGFloat(draftFontSize)))
                                 .foregroundStyle(primaryText)
-                                .frame(minHeight: 46)
+                                .frame(minHeight: 54)
                         }
 
-                        Slider(value: $quranManager.fontSize, in: 20...48, step: 1)
-                            .tint(accent)
+                        Slider(
+                            value: $draftFontSize,
+                            in: 20...48,
+                            step: 1,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    quranManager.fontSize = draftFontSize
+                                }
+                            }
+                        )
+                        .tint(accent)
                     }
                     .padding(16)
                     .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+                    .onAppear {
+                        draftFontSize = quranManager.fontSize
+                    }
+                    .onChange(of: quranManager.fontSize) { _, newVal in
+                        if abs(draftFontSize - newVal) >= 0.5 {
+                            draftFontSize = newVal
+                        }
+                    }
 
                     // Reading Layout & Display Toggles
                     VStack(alignment: .leading, spacing: 12) {
