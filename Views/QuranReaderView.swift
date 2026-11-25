@@ -419,6 +419,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
         tableView.allowsSelection = false
         tableView.showsVerticalScrollIndicator = true
         tableView.alwaysBounceVertical = true
+        tableView.contentInsetAdjustmentBehavior = .never
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 460
         tableView.contentInset = UIEdgeInsets(top: 4, left: 0, bottom: 130, right: 0)
@@ -495,7 +496,6 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: UITableView, coordinator: Coordinator) {
         coordinator.stopDisplayLink()
-        coordinator.flushFinalPosition()
     }
 
     final class Coordinator: NSObject, UITableViewDataSource, UITableViewDelegate, UITableViewDataSourcePrefetching {
@@ -949,6 +949,7 @@ struct QuranReaderView: View {
                                 }
                             }
                         )
+                        .id("mushaf-surah-\(surah.number)-\(navigationToken)")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         verseCardsBody(
