@@ -179,7 +179,7 @@ struct PrayerView: View {
     // MARK: - Date Scroller Bar
 
     private func dateScrollerBar(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button {
                 stepDateWithSlideEffect(byDays: -1)
             } label: {
@@ -191,46 +191,25 @@ struct PrayerView: View {
             }
             .accessibilityLabel("Previous Day")
 
-            Spacer()
+            Spacer(minLength: 4)
 
-            VStack(spacing: 2) {
-                HStack(spacing: 8) {
-                    Button {
-                        isShowingCalendarPicker = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(prayerManager.formattedGregorianDate)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(primaryText)
+            VStack(spacing: 3) {
+                Button {
+                    isShowingCalendarPicker = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(prayerManager.formattedGregorianDate)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
 
-                            Image(systemName: "calendar")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(accent)
-                        }
-                    }
-                    .buttonStyle(.plain)
-
-                    if !prayerManager.isViewingToday {
-                        Button {
-                            swipeTransitionDirection = prayerManager.selectedDate > Date() ? -1 : 1
-                            withAnimation(.snappy(duration: 0.28)) {
-                                prayerManager.resetToToday()
-                            }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: "arrow.uturn.backward")
-                                    .font(.system(size: 9, weight: .bold))
-                                Text("Today")
-                                    .font(.caption2.weight(.bold))
-                            }
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(accent, in: Capsule())
-                        }
-                        .transition(.scale.combined(with: .opacity))
+                        Image(systemName: "calendar")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(accent)
                     }
                 }
+                .buttonStyle(.plain)
 
                 Button {
                     isShowingCalendarPicker = true
@@ -238,12 +217,51 @@ struct PrayerView: View {
                     Text(prayerManager.formattedHijriDate)
                         .font(.caption)
                         .foregroundStyle(secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
                 .buttonStyle(.plain)
+
+                // Fixed-height status/action slot so card height never shifts when navigating dates
+                ZStack {
+                    if prayerManager.isViewingToday {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(accent)
+                                .frame(width: 5, height: 5)
+                            Text("Today")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(secondaryText)
+                        }
+                        .transition(.opacity)
+                    } else {
+                        Button {
+                            swipeTransitionDirection = prayerManager.selectedDate > Date() ? -1 : 1
+                            withAnimation(.snappy(duration: 0.28)) {
+                                prayerManager.resetToToday()
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.uturn.backward")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text("Today")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(accent, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .frame(height: 22)
+                .padding(.top, 1)
             }
             .offset(x: dragOffset * 0.25)
 
-            Spacer()
+            Spacer(minLength: 4)
 
             Button {
                 stepDateWithSlideEffect(byDays: 1)

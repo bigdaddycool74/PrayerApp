@@ -65,6 +65,9 @@ final class LocationManager: NSObject, ObservableObject {
 
     override init() {
         super.init()
+        let saved = SharedPrayerStore.load()
+        self.coordinates = CLLocationCoordinate2D(latitude: saved.latitude, longitude: saved.longitude)
+        self.cityName = saved.cityName
         clManager.delegate = self
         clManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         clManager.distanceFilter = 250
@@ -106,6 +109,11 @@ final class LocationManager: NSObject, ObservableObject {
         coordinates = preset.coordinate
         cityName = preset.name
         qiblaBearing = Self.calculateGreatCircleQibla(from: preset.coordinate)
+        SharedPrayerStore.update {
+            $0.latitude = preset.coordinate.latitude
+            $0.longitude = preset.coordinate.longitude
+            $0.cityName = preset.name
+        }
     }
 
     /// Computes the Great Circle initial bearing (0°–360°) from a user coordinate to the Kaaba (21.4225° N, 39.8262° E).
@@ -162,6 +170,9 @@ final class LocationManager: NSObject, ObservableObject {
                         self.cityName = "\(locality), \(region)"
                     } else if let locality {
                         self.cityName = locality
+                    }
+                    SharedPrayerStore.update {
+                        $0.cityName = self.cityName
                     }
                 }
             } catch {

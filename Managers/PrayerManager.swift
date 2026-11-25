@@ -130,12 +130,22 @@ final class PrayerManager: ObservableObject {
 
     /// Selected calculation method (defaults to ISNA).
     @Published var authority: CalculationAuthority = .isna {
-        didSet { recalculateAll() }
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update { $0.authorityRawValue = self.authority.rawValue }
+                recalculateAll()
+            }
+        }
     }
 
     /// Asr juristic method (Standard / Shafi'i vs Hanafi).
     @Published var useHanafiAsr: Bool = false {
-        didSet { recalculateAll() }
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update { $0.useHanafiAsr = self.useHanafiAsr }
+                recalculateAll()
+            }
+        }
     }
 
     /// Schedule items for `selectedDate`.
@@ -161,6 +171,7 @@ final class PrayerManager: ObservableObject {
 
     // MARK: - Private State
 
+    private var isInitialized = false
     private let storageKey = "prayer_completion_log_v1"
     private var coordinates = Coordinates(latitude: 45.5017, longitude: -73.5673)
     private var timerCancellable: AnyCancellable?
@@ -209,6 +220,14 @@ final class PrayerManager: ObservableObject {
     // MARK: - Initialization
 
     init() {
+        let saved = SharedPrayerStore.load()
+        self.coordinates = Coordinates(latitude: saved.latitude, longitude: saved.longitude)
+        if let parsedAuthority = CalculationAuthority(rawValue: saved.authorityRawValue) {
+            self.authority = parsedAuthority
+        }
+        self.useHanafiAsr = saved.useHanafiAsr
+        self.isInitialized = true
+
         loadCompletionLog()
         recalculateAll()
         startLiveCountdownTimer()
@@ -218,6 +237,10 @@ final class PrayerManager: ObservableObject {
 
     func updateCoordinates(latitude: Double, longitude: Double) {
         coordinates = Coordinates(latitude: latitude, longitude: longitude)
+        SharedPrayerStore.update {
+            $0.latitude = latitude
+            $0.longitude = longitude
+        }
         recalculateAll()
     }
 

@@ -88,8 +88,18 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Payload/PrayerAndQibla.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Payload/PrayerAndQibla.app/Info.plist
 
+          # Verify embedded WidgetKit extension inside PlugIns/
+          WIDGET_PLIST="Payload/PrayerAndQibla.app/PlugIns/PrayerWidgets.appex/Info.plist"
+          test -f "${WIDGET_PLIST}"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${WIDGET_PLIST}"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${WIDGET_PLIST}"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${WIDGET_PLIST}"
+          /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "${WIDGET_PLIST}"
+
           echo "Contents of Payload/PrayerAndQibla.app:"
           ls -la Payload/PrayerAndQibla.app
+          echo "Contents of Payload/PrayerAndQibla.app/PlugIns:"
+          ls -la Payload/PrayerAndQibla.app/PlugIns
 
           zip -r -y PrayerApp.ipa Payload
 

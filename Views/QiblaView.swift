@@ -5,13 +5,10 @@ struct QiblaView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var systemScheme
 
-    @State private var simulatedHeading: Double = 58.0
-    @State private var useSimulatedCompass: Bool = false
-
     private let goldAccent = Color(red: 0.93, green: 0.78, blue: 0.42)
 
     private var activeHeading: Double {
-        useSimulatedCompass ? simulatedHeading : locationManager.headingDegrees
+        locationManager.headingDegrees
     }
 
     private var qiblaBearing: Double {
@@ -55,8 +52,6 @@ struct QiblaView: View {
                 alignmentReadoutCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
 
                 Spacer(minLength: 0)
-
-                simulatorCalibrationControl(card: card, secondaryText: secondaryText, accent: accent)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
@@ -255,35 +250,6 @@ struct QiblaView: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(isAligned ? accent.opacity(0.45) : border, lineWidth: 1)
         )
-    }
-
-    // MARK: - Interactive Compass Simulator
-
-    private func simulatorCalibrationControl(card: Color, secondaryText: Color, accent: Color) -> some View {
-        VStack(spacing: 8) {
-            Toggle(isOn: $useSimulatedCompass) {
-                Text("Interactive Heading Simulator")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(secondaryText)
-            }
-            .tint(accent)
-
-            if useSimulatedCompass {
-                HStack(spacing: 12) {
-                    Text("0°")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(secondaryText)
-                    Slider(value: $simulatedHeading, in: 0...360, step: 1)
-                        .tint(accent)
-                    Text("360°")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(secondaryText)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(card.opacity(0.85), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

@@ -1,0 +1,165 @@
+import WidgetKit
+import SwiftUI
+import Adhan
+
+struct PrayerWidgetEntry: TimelineEntry {
+    let date: Date
+    let cityName: String
+    let hijriDateText: String
+    let hijriDay: String
+    let hijriMonthYear: String
+    let rows: [WidgetPrayerRow]
+    let currentPrayer: WidgetPrayerSlot
+    let nextPrayer: WidgetPrayerSlot
+    let nextPrayerTime: Date
+    let sunriseTime: Date
+    let appearanceModeRawValue: String
+    let accentThemeRawValue: String
+}
+
+struct PrayerWidgetProvider: TimelineProvider {
+    func placeholder(in context: Context) -> PrayerWidgetEntry {
+        makeEntry(for: Date(), snapshot: SharedPrayerStore.load())
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (PrayerWidgetEntry) -> Void) {
+        let snapshot = SharedPrayerStore.load()
+        completion(makeEntry(for: Date(), snapshot: snapshot))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<PrayerWidgetEntry>) -> Void) {
+        let now = Date()
+        let snapshot = SharedPrayerStore.load()
+        let calendar = SharedPrayerCalculator.gregorianCalendar
+
+        var transitionDates: [Date] = [now]
+
+        if let todayTimes = SharedPrayerCalculator.prayerTimes(for: now, snapshot: snapshot) {
+            let todayMarks = [
+                todayTimes.fajr,
+                todayTimes.sunrise,
+                todayTimes.dhuhr,
+                todayTimes.asr,
+                todayTimes.maghrib,
+                todayTimes.isha
+            ]
+            for mark in todayMarks where mark > now {
+                transitionDates.append(mark)
+            }
+        }
+
+        // Roll over cleanly right after midnight and cover tomorrow's schedule as well
+        let startOfToday = calendar.startOfDay(for: now)
+        if let tomorrowStart = calendar.date(byAdding: .day, value: 1, to: startOfToday) {
+            let midnightMark = tomorrowStart.addingTimeInterval(2)
+            if midnightMark > now {
+                transitionDates.append(midnightMark)
+            }
+            if let tomorrowTimes = SharedPrayerCalculator.prayerTimes(for: tomorrowStart, snapshot: snapshot) {
+                let tomorrowMarks = [
+                    tomorrowTimes.fajr,
+                    tomorrowTimes.sunrise,
+                    tomorrowTimes.dhuhr,
+                    tomorrowTimes.asr,
+                    tomorrowTimes.maghrib,
+                    tomorrowTimes.isha
+                ]
+                for mark in tomorrowMarks where mark > now {
+                    transitionDates.append(mark)
+                }
+            }
+        }
+
+        // Sort and deduplicate transition timestamps
+        let sortedDates = Array(Set(transitionDates)).sorted()
+        let entries = sortedDates.map { makeEntry(for: $0, snapshot: snapshot) }
+
+        // Ask WidgetKit to refresh after midnight / next day's Fajr
+        let fallbackRefresh = calendar.date(byAdding: .hour, value: 6, to: now) ?? now.addingTimeInterval(21_600)
+        let refreshDate = sortedDates.last ?? fallbackRefresh
+        completion(Timeline(entries: entries, policy: .after(max(fallbackRefresh, refreshDate))))
+    }
+
+    private func makeEntry(for date: Date, snapshot: SharedPrayerSnapshot) -> PrayerWidgetEntry {
+        let calendar = SharedPrayerCalculator.gregorianCalendar
+        let hijriFull = SharedPrayerCalculator.hijriDateString(for: date)
+        let hijriParts = SharedPrayerCalculator.hijriDayAndMonthYear(for: date)
+
+        guard let todayTimes = SharedPrayerCalculator.prayerTimes(for: date, snapshot: snapshot) else {
+            let fallbackNext = date.addingTimeInterval(3600)
+            return PrayerWidgetEntry(
+                date: date,
+                cityName: snapshot.cityName,
+                hijriDateText: hijriFull,
+                hijriDay: hijriParts.day,
+                hijriMonthYear: hijriParts.monthYear,
+                rows: [],
+                currentPrayer: .isha,
+                nextPrayer: .fajr,
+                nextPrayerTime: fallbackNext,
+                sunriseTime: date,
+                appearanceModeRawValue: snapshot.appearanceModeRawValue,
+                accentThemeRawValue: snapshot.accentThemeRawValue
+            )
+        }
+
+        let currentSlot: WidgetPrayerSlot
+        if let currentAdhan = todayTimes.currentPrayer(at: date),
+           let mapped = WidgetPrayerSlot(adhanPrayer: currentAdhan) {
+            currentSlot = mapped
+        } else {
+            currentSlot = .isha
+        }
+
+        var nextSlot: WidgetPrayerSlot = .fajr
+        var nextTime: Date = date.addingTimeInterval(3600)
+
+        if let nextAdhan = todayTimes.nextPrayer(at: date),
+           let mapped = WidgetPrayerSlot(adhanPrayer: nextAdhan) {
+            nextSlot = mapped
+            nextTime = todayTimes.time(for: nextAdhan)
+        } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: date),
+                  let tomorrowTimes = SharedPrayerCalculator.prayerTimes(for: tomorrow, snapshot: snapshot) {
+            nextSlot = .fajr
+            nextTime = tomorrowTimes.fajr
+        }
+
+        // Guard against zero or negative interval for SwiftUI countdown timer
+        if nextTime <= date {
+            nextTime = date.addingTimeInterval(60)
+        }
+
+        let rawMap: [(WidgetPrayerSlot, Date)] = [
+            (.fajr, todayTimes.fajr),
+            (.sunrise, todayTimes.sunrise),
+            (.dhuhr, todayTimes.dhuhr),
+            (.asr, todayTimes.asr),
+            (.maghrib, todayTimes.maghrib),
+            (.isha, todayTimes.isha)
+        ]
+
+        let rows = rawMap.map { slot, time in
+            WidgetPrayerRow(
+                slot: slot,
+                time: time,
+                isCurrent: slot == currentSlot,
+                isNext: slot == nextSlot
+            )
+        }
+
+        return PrayerWidgetEntry(
+            date: date,
+            cityName: snapshot.cityName,
+            hijriDateText: hijriFull,
+            hijriDay: hijriParts.day,
+            hijriMonthYear: hijriParts.monthYear,
+            rows: rows,
+            currentPrayer: currentSlot,
+            nextPrayer: nextSlot,
+            nextPrayerTime: nextTime,
+            sunriseTime: todayTimes.sunrise,
+            appearanceModeRawValue: snapshot.appearanceModeRawValue,
+            accentThemeRawValue: snapshot.accentThemeRawValue
+        )
+    }
+}

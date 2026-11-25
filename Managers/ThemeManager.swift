@@ -51,19 +51,34 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 final class ThemeManager: ObservableObject {
     /// Semantic incremental version number.
     static let appVersion: String = {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.7"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.13"
     }()
 
     static let buildNumber: String = {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "7"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "13"
     }()
 
     @AppStorage("appearanceMode") var appearanceModeRaw: String = AppearanceMode.night.rawValue {
-        didSet { objectWillChange.send() }
+        didSet {
+            objectWillChange.send()
+            SharedPrayerStore.update { $0.appearanceModeRawValue = self.appearanceModeRaw }
+        }
     }
 
     @AppStorage("accentTheme") var accentThemeRaw: String = AccentTheme.emerald.rawValue {
-        didSet { objectWillChange.send() }
+        didSet {
+            objectWillChange.send()
+            SharedPrayerStore.update { $0.accentThemeRawValue = self.accentThemeRaw }
+        }
+    }
+
+    init() {
+        let mode = appearanceModeRaw
+        let accent = accentThemeRaw
+        SharedPrayerStore.update({
+            $0.appearanceModeRawValue = mode
+            $0.accentThemeRawValue = accent
+        }, reloadWidgets: false)
     }
 
     var appearanceMode: AppearanceMode {
