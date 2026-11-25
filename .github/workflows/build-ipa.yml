@@ -17,6 +17,17 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Select Xcode 16 (or Latest Installed Xcode)
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.0.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode_16.app/Contents/Developer || true
+          if [ -z "$(xcodebuild -version 2>/dev/null | grep 'Xcode 16')" ]; then
+            LATEST_XCODE=$(ls -d /Applications/Xcode_16*.app /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+            if [ -n "$LATEST_XCODE" ]; then
+              sudo xcode-select -s "$LATEST_XCODE/Contents/Developer" || true
+            fi
+          fi
+          xcodebuild -version
+
       - name: Set Incremental Version & Build Number
         id: version
         run: |
@@ -53,6 +64,9 @@ jobs:
           grep -n "CODE_SIGN_ENTITLEMENTS" PrayerAndQibla.xcodeproj/project.pbxproj
           cat PrayerAndQibla.entitlements
           cat PrayerWidgets/PrayerWidgets.entitlements
+          if ! xcodebuild -version | grep -q "Xcode 16"; then
+            sed -i '' 's/objectVersion = 77;/objectVersion = 56;/g' PrayerAndQibla.xcodeproj/project.pbxproj
+          fi
 
       - name: Resolve Swift Package Dependencies
         run: |
@@ -104,6 +118,18 @@ jobs:
           # Ensure no hidden dotfiles (.git, .DS_Store, etc.) exist inside the .app bundle before signing
           find Payload/PrayerAndQibla.app -name ".*" -exec rm -rf {} +
 
+          # Ad-hoc sign any embedded frameworks (e.g. dynamic SPM frameworks like Adhan.framework)
+          if [ -d "Payload/PrayerAndQibla.app/Frameworks" ]; then
+            echo "Contents of Payload/PrayerAndQibla.app/Frameworks:"
+            ls -la Payload/PrayerAndQibla.app/Frameworks
+            for fw in Payload/PrayerAndQibla.app/Frameworks/*.framework Payload/PrayerAndQibla.app/Frameworks/*.dylib; do
+              if [ -e "${fw}" ]; then
+                echo "Ad-hoc signing embedded framework: ${fw}"
+                codesign --force --sign - "${fw}"
+              fi
+            done
+          fi
+
           # Ad-hoc sign WidgetKit extension & main app with embedded Mach-O entitlements for FlareStore / Feather
           codesign --force --sign - --entitlements PrayerWidgets/PrayerWidgets.entitlements Payload/PrayerAndQibla.app/PlugIns/PrayerWidgets.appex
           echo "Verifying embedded Mach-O entitlements in PrayerWidgets.appex:"
@@ -114,6 +140,7 @@ jobs:
           codesign -d --entitlements :- Payload/PrayerAndQibla.app
 
           # Verify Info.plist inside the compiled .app bundle
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" Payload/PrayerAndQibla.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" Payload/PrayerAndQibla.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/PrayerAndQibla.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleName" Payload/PrayerAndQibla.app/Info.plist
@@ -149,9 +176,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.app_version }}
-          name: Prayer & Qibla v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
+          name: Prayer Qibla v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
           body: |
-            ### Prayer & Qibla — v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
+            ### Prayer Qibla — v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
             Unsigned iOS `PrayerApp.ipa` (`com.bigdaddycool74.PrayerApp`) with WidgetKit extension and embedded entitlements ready for sideloading via FlareStore, AltStore, SideStore, Sideloadly, or Feather.
           files: PrayerApp.ipa
         env:

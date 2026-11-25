@@ -12,8 +12,8 @@ settings:
     SWIFT_VERSION: "5.9"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "0.0.14"
-    CURRENT_PROJECT_VERSION: "14"
+    MARKETING_VERSION: "0.0.15"
+    CURRENT_PROJECT_VERSION: "15"
     CODE_SIGN_IDENTITY: ""
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGNING_ALLOWED: "NO"
@@ -46,27 +46,26 @@ targets:
         buildPhase: resources
       - path: Resources/abdulbasit_adhan.caf
         buildPhase: resources
+    dependencies:
+      - package: Adhan
+        product: Adhan
+      - target: PrayerWidgets
+        embed: true
+        codeSign: false
     info:
       path: Info.plist
       properties:
-        CFBundleDevelopmentRegion: "$(DEVELOPMENT_LANGUAGE)"
-        CFBundleDisplayName: "Prayer & Qibla"
-        CFBundleExecutable: "$(EXECUTABLE_NAME)"
-        CFBundleIconName: "AppIcon"
-        CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)"
-        CFBundleInfoDictionaryVersion: "6.0"
-        CFBundleName: "$(PRODUCT_NAME)"
-        CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)"
-        CFBundleShortVersionString: "$(MARKETING_VERSION)"
-        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDisplayName: Prayer Qibla
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundlePackageType: $(PRODUCT_BUNDLE_PACKAGE_TYPE)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen: {}
-        UIRequiredDeviceCapabilities:
-          - arm64
-          - location-services
-          - magnetometer
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSLocationWhenInUseUsageDescription: "Your location is used locally on-device to calculate accurate astronomical prayer times and Qibla direction."
@@ -78,27 +77,23 @@ targets:
           - group.07ebc045030d1934.1
     settings:
       base:
-        SWIFT_VERSION: "5.9"
         PRODUCT_BUNDLE_IDENTIFIER: com.bigdaddycool74.PrayerApp
         PRODUCT_NAME: PrayerAndQibla
-        EXECUTABLE_NAME: PrayerAndQibla
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.0.14"
-        CURRENT_PROJECT_VERSION: "14"
-        GENERATE_INFOPLIST_FILE: "NO"
+        MARKETING_VERSION: "0.0.15"
+        CURRENT_PROJECT_VERSION: "15"
         INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
         CODE_SIGN_ENTITLEMENTS: PrayerAndQibla.entitlements
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
         AD_HOC_CODE_SIGNING_ALLOWED: "YES"
-    dependencies:
-      - package: Adhan
-        product: Adhan
-      - target: PrayerWidgets
-        embed: true
-        codeSign: false
+      configs:
+        Debug:
+          ENABLE_PREVIEWS: "YES"
+        Release:
+          ENABLE_PREVIEWS: "NO"
 
   PrayerWidgets:
     type: app-extension
@@ -113,17 +108,15 @@ targets:
     info:
       path: PrayerWidgets/Info.plist
       properties:
-        CFBundleDevelopmentRegion: "$(DEVELOPMENT_LANGUAGE)"
-        CFBundleDisplayName: "PrayerWidgets"
-        CFBundleExecutable: "$(EXECUTABLE_NAME)"
-        CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)"
-        CFBundleInfoDictionaryVersion: "6.0"
-        CFBundleName: "$(PRODUCT_NAME)"
-        CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)"
-        CFBundleShortVersionString: "$(MARKETING_VERSION)"
-        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDisplayName: PrayerWidgets
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundlePackageType: $(PRODUCT_BUNDLE_PACKAGE_TYPE)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
-          NSExtensionPointIdentifier: "com.apple.widgetkit-extension"
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
       path: PrayerWidgets/PrayerWidgets.entitlements
       properties:
@@ -132,23 +125,24 @@ targets:
           - group.07ebc045030d1934.1
     settings:
       base:
-        SWIFT_VERSION: "5.9"
         PRODUCT_BUNDLE_IDENTIFIER: com.bigdaddycool74.PrayerApp.widget
         PRODUCT_NAME: PrayerWidgets
-        EXECUTABLE_NAME: PrayerWidgets
-        TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.0.14"
-        CURRENT_PROJECT_VERSION: "14"
-        GENERATE_INFOPLIST_FILE: "NO"
+        MARKETING_VERSION: "0.0.15"
+        CURRENT_PROJECT_VERSION: "15"
         INFOPLIST_FILE: PrayerWidgets/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
         CODE_SIGN_ENTITLEMENTS: PrayerWidgets/PrayerWidgets.entitlements
         SKIP_INSTALL: "YES"
-        APPLICATION_EXTENSION_API_ONLY: "YES"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
         AD_HOC_CODE_SIGNING_ALLOWED: "YES"
+      configs:
+        Debug:
+          ENABLE_PREVIEWS: "YES"
+        Release:
+          ENABLE_PREVIEWS: "NO"
     dependencies:
       - package: Adhan
         product: Adhan
