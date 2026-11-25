@@ -398,6 +398,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
     let config: MushafPageRenderConfig
     let initialScrollFraction: Double
     let targetAyahToJump: Int?
+    let navigationToken: Int
     let isAutoScrolling: Bool
     let isAutoScrollPaused: Bool
     let pointsPerSecond: CGFloat
@@ -431,6 +432,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
         context.coordinator.screenScale = UIScreen.main.scale
         context.coordinator.pageChunks = QuranMushafPageChunk.chunks(for: surah)
         context.coordinator.lastConfig = config
+        context.coordinator.lastNavigationToken = navigationToken
         context.coordinator.applyInitialScrollIfNeeded()
         return tableView
     }
@@ -439,6 +441,11 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
         context.coordinator.parent = self
 
         let surahChanged = context.coordinator.lastConfig?.surahNumber != config.surahNumber
+        let navigationTriggered = context.coordinator.lastNavigationToken != navigationToken
+        if navigationTriggered {
+            context.coordinator.lastNavigationToken = navigationToken
+        }
+
         if context.coordinator.lastConfig != config {
             let anchorAyah = context.coordinator.lastReportedAyah
             context.coordinator.lastConfig = config
@@ -447,7 +454,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
                 context.coordinator.pageChunks = QuranMushafPageChunk.chunks(for: surah)
                 context.coordinator.hasAppliedInitialScroll = false
                 context.coordinator.lastJumpedAyah = nil
-                context.coordinator.lastReportedAyah = 1
+                context.coordinator.lastReportedAyah = targetAyahToJump ?? 1
             }
 
             // Reload ONLY the 1–2 visible page cells (~4ms total even on Al-Baqarah Mushaf Tajweed!)
@@ -455,19 +462,30 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
                 uiView.reloadData()
             }
 
-            if !surahChanged && context.coordinator.hasAppliedInitialScroll {
+            if surahChanged {
+                // Immediately reset reused UITableView scroll offset to top before applying target ayah
+                let topY = -uiView.adjustedContentInset.top
+                uiView.setContentOffset(CGPoint(x: 0, y: topY), animated: false)
+                context.coordinator.exactScrollY = topY
+                context.coordinator.applyInitialScrollIfNeeded()
+            } else if navigationTriggered {
+                let destAyah = targetAyahToJump ?? 1
+                context.coordinator.lastJumpedAyah = targetAyahToJump
+                context.coordinator.scrollToAyah(destAyah, animated: false)
+            } else if context.coordinator.hasAppliedInitialScroll {
                 if anchorAyah <= 1 {
-                    uiView.setContentOffset(CGPoint(x: 0, y: -uiView.adjustedContentInset.top), animated: false)
-                    context.coordinator.exactScrollY = uiView.contentOffset.y
+                    let topY = -uiView.adjustedContentInset.top
+                    uiView.setContentOffset(CGPoint(x: 0, y: topY), animated: false)
+                    context.coordinator.exactScrollY = topY
                 } else {
                     context.coordinator.scrollToAyah(anchorAyah, animated: false)
                 }
-            } else if surahChanged {
-                context.coordinator.applyInitialScrollIfNeeded()
             }
-        }
-
-        if let target = targetAyahToJump, target != context.coordinator.lastJumpedAyah {
+        } else if navigationTriggered {
+            let destAyah = targetAyahToJump ?? 1
+            context.coordinator.lastJumpedAyah = targetAyahToJump
+            context.coordinator.scrollToAyah(destAyah, animated: true)
+        } else if let target = targetAyahToJump, target != context.coordinator.lastJumpedAyah {
             context.coordinator.lastJumpedAyah = target
             context.coordinator.scrollToAyah(target, animated: true)
         }
@@ -489,6 +507,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
         var screenScale: CGFloat = 3.0
         var hasAppliedInitialScroll = false
         var lastJumpedAyah: Int?
+        var lastNavigationToken: Int = 0
         var exactScrollY: CGFloat = 0
         var lastReportedAyah: Int = 1
 
@@ -591,7 +610,10 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
                     tv.scrollToRow(at: IndexPath(row: row, section: 0), at: .top, animated: false)
                     self.exactScrollY = tv.contentOffset.y
                 } else {
-                    self.exactScrollY = tv.contentOffset.y
+                    let topY = -tv.adjustedContentInset.top
+                    tv.setContentOffset(CGPoint(x: 0, y: topY), animated: false)
+                    self.exactScrollY = topY
+                    self.lastReportedAyah = 1
                 }
                 self.checkVisibleAyah(force: true)
             }
@@ -600,9 +622,11 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
         func scrollToAyah(_ ayahNumber: Int, animated: Bool) {
             guard let tv = tableView, !pageChunks.isEmpty else { return }
             if ayahNumber <= 1 {
-                tv.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: animated)
-                exactScrollY = tv.contentOffset.y
+                let topY = -tv.adjustedContentInset.top
+                tv.setContentOffset(CGPoint(x: 0, y: topY), animated: animated)
+                exactScrollY = topY
                 lastReportedAyah = 1
+                parent.onVisibleAyahChanged(1)
                 return
             }
 
@@ -799,6 +823,7 @@ struct QuranReaderView: View {
     @State private var currentVisibleAyah: Int
     @State private var initialScrollFraction: Double
     @State private var jumpTargetAyah: Int?
+    @State private var navigationToken: Int = 0
 
     // Auto-scroll state (UI pill updated at 1Hz only — zero per-frame SwiftUI churn!)
     @State private var isAutoScrollMode: Bool = false
@@ -895,6 +920,7 @@ struct QuranReaderView: View {
                             config: pageConfig,
                             initialScrollFraction: initialScrollFraction,
                             targetAyahToJump: jumpTargetAyah,
+                            navigationToken: navigationToken,
                             isAutoScrolling: isAutoScrollMode,
                             isAutoScrollPaused: isAutoScrollPaused,
                             pointsPerSecond: autoScrollPointsPerSecond,
@@ -934,6 +960,7 @@ struct QuranReaderView: View {
                             border: border,
                             accent: accent
                         )
+                        .id("verse-cards-\(surah.number)-\(navigationToken)")
                     }
                 } else {
                     Spacer()
@@ -1610,6 +1637,7 @@ struct QuranReaderView: View {
         initialScrollFraction = 0
         scrollFractionForUI = 0
         jumpTargetAyah = startAyah > 1 ? startAyah : nil
+        navigationToken += 1
         if !keepAutoScroll {
             isAutoScrollMode = false
             isAutoScrollPaused = false
