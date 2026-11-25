@@ -99,8 +99,10 @@ struct SmoothMushafScrollView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> MushafLineTextView {
-        // Explicit TextKit 1 layoutManager ensures accurate line-fragment geometry & fast scrolling
+        // Explicit TextKit 1 layoutManager + non-contiguous layout so switching to Tajweed
+        // on long surahs (Al-Baqarah) only lays out the visible viewport (~10 lines) instead of 600+ lines!
         let textView = MushafLineTextView(usingTextLayoutManager: false)
+        textView.layoutManager.allowsNonContiguousLayout = true
         textView.isEditable = false
         textView.isSelectable = false
         textView.backgroundColor = .clear
@@ -130,15 +132,16 @@ struct SmoothMushafScrollView: UIViewRepresentable {
         // O(1) version integer check — NEVER compare 60k-char NSAttributedString during scrolling!
         if context.coordinator.lastRenderVersion != renderVersion {
             context.coordinator.lastRenderVersion = renderVersion
-            let previousMax = max(1, uiView.contentSize.height - uiView.bounds.height)
-            let preservedRatio = max(0, min(1, uiView.contentOffset.y / previousMax))
+            let anchorAyah = context.coordinator.lastReportedAyah
+            // Avoid forcing synchronous full-surah layoutIfNeeded() / contentSize on 286-ayah surahs!
             uiView.attributedText = attributedText
-            uiView.layoutIfNeeded()
             if context.coordinator.hasAppliedInitialScroll {
-                let newMax = max(0, uiView.contentSize.height - uiView.bounds.height)
-                let newY = newMax * preservedRatio
-                uiView.setContentOffset(CGPoint(x: 0, y: newY), animated: false)
-                context.coordinator.exactScrollY = newY
+                if anchorAyah <= 1 {
+                    uiView.setContentOffset(.zero, animated: false)
+                    context.coordinator.exactScrollY = 0
+                } else {
+                    context.coordinator.scrollToAyah(anchorAyah, animated: false)
+                }
             }
         }
 
@@ -168,7 +171,7 @@ struct SmoothMushafScrollView: UIViewRepresentable {
         private var lastAyahCheckTime: CFTimeInterval = 0
         private var lastUITickTime: CFTimeInterval = 0
         private var lastPersistTime: CFTimeInterval = 0
-        private var lastReportedAyah: Int = 1
+        var lastReportedAyah: Int = 1
 
         init(parent: SmoothMushafScrollView) {
             self.parent = parent
@@ -176,14 +179,14 @@ struct SmoothMushafScrollView: UIViewRepresentable {
 
         func applyInitialScrollIfNeeded() {
             guard !hasAppliedInitialScroll else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
                 guard let self, let tv = self.textView else { return }
-                tv.layoutIfNeeded()
                 self.hasAppliedInitialScroll = true
                 if let targetAyah = self.parent.targetAyahToJump, targetAyah > 1 {
                     self.lastJumpedAyah = targetAyah
                     self.scrollToAyah(targetAyah, animated: false)
                 } else if self.parent.initialScrollFraction > 0.01 {
+                    tv.layoutIfNeeded()
                     let maxOffset = max(0, tv.contentSize.height - tv.bounds.height)
                     let y = maxOffset * CGFloat(self.parent.initialScrollFraction)
                     tv.setContentOffset(CGPoint(x: 0, y: y), animated: false)
@@ -197,12 +200,18 @@ struct SmoothMushafScrollView: UIViewRepresentable {
 
         func scrollToAyah(_ ayahNumber: Int, animated: Bool) {
             guard let tv = textView else { return }
+            if ayahNumber <= 1 {
+                tv.setContentOffset(.zero, animated: animated)
+                exactScrollY = 0
+                return
+            }
             guard let match = parent.ayahCharOffsets.first(where: { $0.ayah == ayahNumber }) else { return }
             let range = NSRange(location: match.location, length: 1)
             let glyphRange = tv.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             let rect = tv.layoutManager.boundingRect(forGlyphRange: glyphRange, in: tv.textContainer)
-            let maxOffset = max(0, tv.contentSize.height - tv.bounds.height)
-            let y = max(0, min(maxOffset, rect.origin.y + tv.textContainerInset.top - 12))
+            let rawY = max(0, rect.origin.y + tv.textContainerInset.top - 12)
+            let estimatedMax = tv.contentSize.height - tv.bounds.height
+            let y = estimatedMax > 0 ? min(estimatedMax, rawY) : rawY
             tv.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
             exactScrollY = y
         }
@@ -354,7 +363,7 @@ private final class MushafRenderCache {
     private let lock = NSLock()
     private var entries: [String: (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)])] = [:]
     private var order: [String] = []
-    private let maxEntries = 8
+    private let maxEntries = 12
 
     func get(_ key: String) -> (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)])? {
         lock.lock()
@@ -660,9 +669,37 @@ struct QuranReaderView: View {
 
     // MARK: - Off-Main-Thread Cached Mushaf Builder (Instant Script Switching!)
 
+    private func makeCacheKey(
+        surahNumber: Int,
+        style: QuranScriptStyle,
+        isTajweed: Bool,
+        fontSize: Double,
+        showTranslation: Bool,
+        isDark: Bool,
+        accentRaw: String
+    ) -> String {
+        "\(surahNumber)-\(style.rawValue)-\(isTajweed)-\(Int(fontSize))-\(showTranslation)-\(isDark)-\(accentRaw)"
+    }
+
     private func rebuildCachedMushafText() async {
         guard let surah else { return }
-        let key = mushafCacheKey
+        let isDark = themeManager.isDark(systemScheme: systemScheme)
+        let style = quranManager.scriptStyle
+        let isTajweed = quranManager.isTajweedActive
+        let fontSize = quranManager.fontSize
+        let showTrans = quranManager.showTranslation
+        let accentRaw = themeManager.accentTheme.rawValue
+        let accentUIColor = UIColor(themeManager.accentColor)
+        let screenScale = UIScreen.main.scale
+        let key = makeCacheKey(
+            surahNumber: surah.number,
+            style: style,
+            isTajweed: isTajweed,
+            fontSize: fontSize,
+            showTranslation: showTrans,
+            isDark: isDark,
+            accentRaw: accentRaw
+        )
 
         // Instant hit from in-memory LRU cache (< 1ms!)
         if let hit = MushafRenderCache.shared.get(key) {
@@ -670,38 +707,58 @@ struct QuranReaderView: View {
             cachedAyahOffsets = hit.offsets
             mushafRenderVersion += 1
             isBuildingSurahText = false
-            return
+        } else {
+            isBuildingSurahText = true
+
+            let built = await Task.detached(priority: .userInitiated) {
+                Self.buildMushafAttributedText(
+                    surah: surah,
+                    style: style,
+                    isTajweed: isTajweed,
+                    fontSize: fontSize,
+                    showTranslation: showTrans,
+                    isDark: isDark,
+                    accentUIColor: accentUIColor,
+                    screenScale: screenScale
+                )
+            }.value
+
+            guard !Task.isCancelled else { return }
+            MushafRenderCache.shared.set(key, value: built)
+            cachedMushafText = built.attributed
+            cachedAyahOffsets = built.offsets
+            mushafRenderVersion += 1
+            isBuildingSurahText = false
         }
 
-        let isDark = themeManager.isDark(systemScheme: systemScheme)
-        let style = quranManager.scriptStyle
-        let isTajweed = quranManager.isTajweedActive
-        let fontSize = quranManager.fontSize
-        let showTrans = quranManager.showTranslation
-        let accentUIColor = UIColor(themeManager.accentColor)
-        let screenScale = UIScreen.main.scale
-
-        isBuildingSurahText = true
-
-        let built = await Task.detached(priority: .userInitiated) {
-            Self.buildMushafAttributedText(
-                surah: surah,
-                style: style,
-                isTajweed: isTajweed,
+        // Background pre-warm of Mushaf Tajweed & Mushaf so switching styles is 0ms!
+        let stylesToPrewarm: [(QuranScriptStyle, Bool)] = [(.mushafTajweed, true), (.mushaf, false)]
+        for (preStyle, preTajweed) in stylesToPrewarm {
+            let preKey = makeCacheKey(
+                surahNumber: surah.number,
+                style: preStyle,
+                isTajweed: preTajweed,
                 fontSize: fontSize,
                 showTranslation: showTrans,
                 isDark: isDark,
-                accentUIColor: accentUIColor,
-                screenScale: screenScale
+                accentRaw: accentRaw
             )
-        }.value
-
-        guard !Task.isCancelled else { return }
-        MushafRenderCache.shared.set(key, value: built)
-        cachedMushafText = built.attributed
-        cachedAyahOffsets = built.offsets
-        mushafRenderVersion += 1
-        isBuildingSurahText = false
+            if MushafRenderCache.shared.get(preKey) == nil {
+                Task.detached(priority: .utility) {
+                    let prebuilt = Self.buildMushafAttributedText(
+                        surah: surah,
+                        style: preStyle,
+                        isTajweed: preTajweed,
+                        fontSize: fontSize,
+                        showTranslation: showTrans,
+                        isDark: isDark,
+                        accentUIColor: accentUIColor,
+                        screenScale: screenScale
+                    )
+                    MushafRenderCache.shared.set(preKey, value: prebuilt)
+                }
+            }
+        }
     }
 
     nonisolated private static func buildMushafAttributedText(
@@ -715,6 +772,7 @@ struct QuranReaderView: View {
         screenScale: CGFloat
     ) -> (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)]) {
         let result = NSMutableAttributedString()
+        result.beginEditing()
         var offsets: [(ayah: Int, location: Int)] = []
         offsets.reserveCapacity(surah.ayahCount)
 
@@ -769,65 +827,79 @@ struct QuranReaderView: View {
         bodyPara.lineSpacing = CGFloat(max(14, fontSize * 0.52))
         bodyPara.paragraphSpacing = showTranslation ? 8 : 4
 
+        let bodyAttrs: [NSAttributedString.Key: Any] = [
+            .font: arabicFont,
+            .foregroundColor: baseColor,
+            .paragraphStyle: bodyPara
+        ]
+
         let transPara = NSMutableParagraphStyle()
         transPara.alignment = .left
         transPara.baseWritingDirection = .leftToRight
         transPara.lineSpacing = 4
         transPara.paragraphSpacing = 18
 
+        let transAttrs: [NSAttributedString.Key: Any] = [
+            .font: translationFont,
+            .foregroundColor: mutedColor,
+            .paragraphStyle: transPara
+        ]
+
+        let newlineAttr = NSAttributedString(string: "\n")
+
         for ayah in surah.ayahs {
             offsets.append((ayah: ayah.number, location: result.length))
 
-            let rawText: String
             if style.usesIndoPakText {
-                rawText = QuranTextHelper.cleanedAyahText(
+                let rawText = QuranTextHelper.cleanedAyahText(
                     ayah.indopakText,
                     surahNumber: surah.number,
                     ayahNumber: ayah.number,
                     isTajweed: false,
-                    scriptStyle: style
+                    scriptStyle: .indopak
                 )
+                result.append(NSAttributedString(string: rawText, attributes: bodyAttrs))
             } else if isTajweed {
-                rawText = QuranTextHelper.cleanedAyahText(
+                let rawText = QuranTextHelper.cleanedAyahText(
                     ayah.tajweedText,
                     surahNumber: surah.number,
                     ayahNumber: ayah.number,
                     isTajweed: true,
                     scriptStyle: style
                 )
+                TajweedParser.appendParsed(
+                    from: rawText,
+                    font: arabicFont,
+                    baseColor: baseColor,
+                    isDark: isDark,
+                    paragraphStyle: bodyPara,
+                    to: result
+                )
+            } else if style == .mushaf {
+                // Plain Mushaf uses KFGQPCUthmanicHafs.ttf with tag-stripped Madinah Mushaf text
+                // so all 272 Lam-Alif words (e.g. وَبِٱلْأَخِرَةِ) render identically to Mushaf Tajweed!
+                let rawTagged = QuranTextHelper.cleanedAyahText(
+                    ayah.tajweedText,
+                    surahNumber: surah.number,
+                    ayahNumber: ayah.number,
+                    isTajweed: true,
+                    scriptStyle: .mushaf
+                )
+                let plainMushaf = TajweedParser.plainText(from: rawTagged)
+                result.append(NSAttributedString(string: plainMushaf, attributes: bodyAttrs))
             } else {
-                rawText = QuranTextHelper.cleanedAyahText(
+                let rawText = QuranTextHelper.cleanedAyahText(
                     ayah.uthmaniText,
                     surahNumber: surah.number,
                     ayahNumber: ayah.number,
                     isTajweed: false,
                     scriptStyle: style
                 )
-            }
-
-            if isTajweed {
-                let parsed = TajweedParser.nsAttributedString(
-                    from: rawText,
-                    font: arabicFont,
-                    baseColor: baseColor,
-                    isDark: isDark
-                )
-                parsed.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: 0, length: parsed.length))
-                result.append(parsed)
-            } else {
-                result.append(
-                    NSAttributedString(
-                        string: rawText,
-                        attributes: [
-                            .font: arabicFont,
-                            .foregroundColor: baseColor,
-                            .paragraphStyle: bodyPara
-                        ]
-                    )
-                )
+                result.append(NSAttributedString(string: rawText, attributes: bodyAttrs))
             }
 
             // Crisp Vector Circle Ayah Number Badge (Centered Numeral Across All 4 Fonts)
+            let badgeStart = result.length
             let badge = QuranTextHelper.ayahCircleAttachment(
                 ayahNumber: ayah.number,
                 arabicFont: arabicFont,
@@ -835,25 +907,16 @@ struct QuranReaderView: View {
                 textColor: baseColor,
                 screenScale: screenScale
             )
-            let mutableBadge = NSMutableAttributedString(attributedString: badge)
-            mutableBadge.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: 0, length: mutableBadge.length))
-            result.append(mutableBadge)
+            result.append(badge)
+            result.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: badgeStart, length: badge.length))
 
             if showTranslation {
-                result.append(NSAttributedString(string: "\n"))
-                result.append(
-                    NSAttributedString(
-                        string: "\(ayah.number). \(ayah.englishText)\n",
-                        attributes: [
-                            .font: translationFont,
-                            .foregroundColor: mutedColor,
-                            .paragraphStyle: transPara
-                        ]
-                    )
-                )
+                result.append(newlineAttr)
+                result.append(NSAttributedString(string: "\(ayah.number). \(ayah.englishText)\n", attributes: transAttrs))
             }
         }
 
+        result.endEditing()
         return (result, offsets)
     }
 

@@ -229,6 +229,18 @@ final class QuranManager: ObservableObject {
                 scriptStyle: scriptStyle
             )
         }
+        // Plain Mushaf uses KFGQPCUthmanicHafs.ttf with tag-stripped Madinah Mushaf text
+        // so all Lam-Alif ligatures (e.g. وَبِٱلْأَخِرَةِ) render identically to Mushaf Tajweed.
+        if scriptStyle == .mushaf {
+            let cleaned = QuranTextHelper.cleanedAyahText(
+                ayah.tajweedText,
+                surahNumber: surahNumber,
+                ayahNumber: ayah.number,
+                isTajweed: true,
+                scriptStyle: .mushaf
+            )
+            return TajweedParser.plainText(from: cleaned)
+        }
         return QuranTextHelper.cleanedAyahText(
             ayah.uthmaniText,
             surahNumber: surahNumber,

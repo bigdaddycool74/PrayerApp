@@ -403,13 +403,32 @@ enum QuranTextHelper {
 
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Strip trailing ayah-end waqf marks (U+06D6...U+06DC) in IndoPak so tiny ج / لا glyphs
-        // do not float on top of the circular ayah number badge.
+        // Strip trailing ayah-end waqf/ruku marks in IndoPak (U+0615 small high tah,
+        // U+06D6...U+06DC pause signs, U+06E9 sajdah, U+E000...U+E0FF IndoPak PUA glyphs,
+        // and isolated trailing iqlab marks) so no characters ever float over ayah circles.
         if scriptStyle == .indopak {
+            text = text
+                .replacingOccurrences(of: "\u{2002}", with: " ")
+                .replacingOccurrences(of: "\u{2003}", with: " ")
             var scalars = Array(text.unicodeScalars)
-            while let last = scalars.last,
-                  (last.value >= 0x06D6 && last.value <= 0x06DC) || last == "\u{200F}" || last == " " {
-                scalars.removeLast()
+            while let last = scalars.last {
+                let v = last.value
+                let isSpaceOrFormat = (v == 0x0020 || v == 0x00A0 || (v >= 0x2000 && v <= 0x200F) || v == 0xFEFF || v == 0x000A || v == 0x000D || v == 0x0009)
+                let isWaqfOrEndMark = (v == 0x0615)
+                    || (v >= 0x06D6 && v <= 0x06DC)
+                    || (v == 0x06E9)
+                    || (v >= 0xE000 && v <= 0xE0FF)
+                let isIsolatedTrailingMeem: Bool = {
+                    guard v == 0x06E2 || v == 0x06ED else { return false }
+                    guard scalars.count >= 2 else { return true }
+                    let prev = scalars[scalars.count - 2].value
+                    return prev == 0x0020 || prev == 0x00A0 || (prev >= 0x2000 && prev <= 0x200F)
+                }()
+                if isSpaceOrFormat || isWaqfOrEndMark || isIsolatedTrailingMeem {
+                    scalars.removeLast()
+                } else {
+                    break
+                }
             }
             text = String(String.UnicodeScalarView(scalars))
         }
@@ -533,6 +552,26 @@ enum TajweedRuleLegend: CaseIterable, Identifiable {
 /// extending combining-mark starts backward to their base letter so CoreText never draws dotted circles (`◌`)
 /// or breaks Arabic cursive shaping.
 enum TajweedParser {
+    private static let darkColorByAscii: [UInt8: UIColor] = {
+        var map: [UInt8: UIColor] = [:]
+        for ascii in UInt8(97)...UInt8(122) {
+            if let cat = TajweedRuleLegend.category(for: Character(Unicode.Scalar(ascii))) {
+                map[ascii] = cat.uiColor(isDark: true)
+            }
+        }
+        return map
+    }()
+
+    private static let lightColorByAscii: [UInt8: UIColor] = {
+        var map: [UInt8: UIColor] = [:]
+        for ascii in UInt8(97)...UInt8(122) {
+            if let cat = TajweedRuleLegend.category(for: Character(Unicode.Scalar(ascii))) {
+                map[ascii] = cat.uiColor(isDark: false)
+            }
+        }
+        return map
+    }()
+
     private static func isArabicCombiningScalar(_ scalar: Unicode.Scalar) -> Bool {
         let v = scalar.value
         return (v >= 0x064B && v <= 0x065F)
@@ -541,26 +580,64 @@ enum TajweedParser {
             || (v >= 0x0610 && v <= 0x061A)
     }
 
-    /// Parses Tajweed-tagged text into a single contiguous `NSMutableAttributedString`.
-    static func nsAttributedString(
+    /// Ultra-fast single-pass tag stripper for plain monochrome Mushaf (KFGQPC Madinah Mushaf),
+    /// giving identical Lam-Alif ligatures and orthography as Mushaf Tajweed without color runs.
+    static func plainText(from taggedText: String) -> String {
+        let scalars = Array(taggedText.unicodeScalars)
+        let count = scalars.count
+        var out = ""
+        out.unicodeScalars.reserveCapacity(count)
+
+        var i = 0
+        while i < count {
+            let sc = scalars[i]
+            if sc == "[", i + 2 < count {
+                let nextVal = scalars[i + 1].value
+                if nextVal >= 97 && nextVal <= 122 {
+                    var j = i + 2
+                    if j < count && scalars[j] == ":" {
+                        j += 1
+                        while j < count && scalars[j].value >= 48 && scalars[j].value <= 57 {
+                            j += 1
+                        }
+                    }
+                    if j < count && scalars[j] == "[" {
+                        i = j + 1
+                        continue
+                    }
+                }
+            }
+            if sc == "]" || sc == "[" || sc == "\u{06DE}" {
+                i += 1
+                continue
+            }
+            if sc == "\u{0672}" {
+                out.unicodeScalars.append("\u{0670}")
+            } else if sc == "\u{06DF}" || sc == "\u{06E0}" {
+                out.unicodeScalars.append("\u{0652}")
+            } else {
+                out.unicodeScalars.append(sc)
+            }
+            i += 1
+        }
+        return out
+    }
+
+    /// Parses Tajweed-tagged text and appends directly into `target` in one allocation-minimal pass.
+    static func appendParsed(
         from taggedText: String,
         font: UIFont,
         baseColor: UIColor,
-        isDark: Bool
-    ) -> NSMutableAttributedString {
-        // Normalize wavy alef U+0672 -> dagger alef U+0670 and high zeros -> U+0652
-        let normalized = taggedText
-            .replacingOccurrences(of: "\u{0672}", with: "\u{0670}")
-            .replacingOccurrences(of: "\u{06DF}", with: "\u{0652}")
-            .replacingOccurrences(of: "\u{06E0}", with: "\u{0652}")
-            .replacingOccurrences(of: "\u{06DE}", with: "")
-        let scalars = Array(normalized.unicodeScalars)
+        isDark: Bool,
+        paragraphStyle: NSParagraphStyle? = nil,
+        to target: NSMutableAttributedString
+    ) {
+        let scalars = Array(taggedText.unicodeScalars)
         let count = scalars.count
 
         var plainScalars: [Unicode.Scalar] = []
         plainScalars.reserveCapacity(count)
 
-        // Track active color per output scalar index (0 = base color)
         var colorCodePerScalar: [UInt8] = []
         colorCodePerScalar.reserveCapacity(count)
 
@@ -569,7 +646,6 @@ enum TajweedParser {
 
         while i < count {
             let sc = scalars[i]
-            // Match `[code` or `[code:digits` followed by `[`
             if sc == "[", i + 2 < count {
                 let nextVal = scalars[i + 1].value
                 if nextVal >= 97 && nextVal <= 122 { // ASCII 'a'...'z'
@@ -596,19 +672,25 @@ enum TajweedParser {
                 continue
             }
 
-            if sc == "[" {
-                // Skip any stray malformed bracket
+            if sc == "[" || sc == "\u{06DE}" {
                 i += 1
                 continue
             }
 
-            plainScalars.append(sc)
+            let normalizedScalar: Unicode.Scalar
+            if sc == "\u{0672}" {
+                normalizedScalar = "\u{0670}"
+            } else if sc == "\u{06DF}" || sc == "\u{06E0}" {
+                normalizedScalar = "\u{0652}"
+            } else {
+                normalizedScalar = sc
+            }
+
+            plainScalars.append(normalizedScalar)
             colorCodePerScalar.append(codeStack.last ?? 0)
             i += 1
         }
 
-        // Prevent dotted circles (◌): if a Tajweed color starts on a combining vowel mark,
-        // pull the preceding base letter into the same color run.
         let outCount = plainScalars.count
         if outCount > 1 {
             for idx in 1..<outCount {
@@ -624,7 +706,6 @@ enum TajweedParser {
             }
         }
 
-        // Build single unbroken plain string + UTF-16 offsets per scalar
         var plainString = ""
         plainString.unicodeScalars.reserveCapacity(outCount)
         var utf16Offsets = [Int](repeating: 0, count: outCount + 1)
@@ -637,15 +718,17 @@ enum TajweedParser {
         }
         utf16Offsets[outCount] = utf16Pos
 
-        let result = NSMutableAttributedString(
-            string: plainString,
-            attributes: [
-                .font: font,
-                .foregroundColor: baseColor
-            ]
-        )
+        let baseOffset = target.length
+        var baseAttrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: baseColor
+        ]
+        if let paragraphStyle {
+            baseAttrs[.paragraphStyle] = paragraphStyle
+        }
+        target.append(NSAttributedString(string: plainString, attributes: baseAttrs))
 
-        // Apply contiguous color spans in one linear pass
+        let colorMap = isDark ? darkColorByAscii : lightColorByAscii
         var idx = 0
         while idx < outCount {
             let code = colorCodePerScalar[idx]
@@ -657,17 +740,28 @@ enum TajweedParser {
             while end < outCount && colorCodePerScalar[end] == code {
                 end += 1
             }
-            let charCode = Character(Unicode.Scalar(code))
-            if let color = TajweedRuleLegend.category(for: charCode)?.uiColor(isDark: isDark) {
-                let startU16 = utf16Offsets[idx]
-                let lenU16 = utf16Offsets[end] - startU16
+            if let color = colorMap[code] {
+                let startU16 = baseOffset + utf16Offsets[idx]
+                let lenU16 = utf16Offsets[end] - utf16Offsets[idx]
                 if lenU16 > 0 {
-                    result.addAttribute(.foregroundColor, value: color, range: NSRange(location: startU16, length: lenU16))
+                    target.addAttribute(.foregroundColor, value: color, range: NSRange(location: startU16, length: lenU16))
                 }
             }
             idx = end
         }
+    }
 
+    /// Parses Tajweed-tagged text into a single contiguous `NSMutableAttributedString`.
+    static func nsAttributedString(
+        from taggedText: String,
+        font: UIFont,
+        baseColor: UIColor,
+        isDark: Bool
+    ) -> NSMutableAttributedString {
+        let result = NSMutableAttributedString()
+        result.beginEditing()
+        appendParsed(from: taggedText, font: font, baseColor: baseColor, isDark: isDark, to: result)
+        result.endEditing()
         return result
     }
 
