@@ -281,7 +281,81 @@ enum QuranTextHelper {
     }
 
     static func verseEndMarker(_ ayahNumber: Int) -> String {
-        " \u{06DD}\(arabicNumerals(ayahNumber)) "
+        " (\(arabicNumerals(ayahNumber))) "
+    }
+
+    /// Renders a crisp Retina circle badge with the Arabic-Indic ayah numeral perfectly centered inside,
+    /// matching Quran Majeed across all 4 fonts (Indopak, Mushaf Tajweed, Mushaf, Uthmanic).
+    @MainActor
+    private static var badgeImageCache: [String: UIImage] = [:]
+
+    @MainActor
+    static func ayahCircleAttachment(
+        ayahNumber: Int,
+        arabicFont: UIFont,
+        strokeColor: UIColor,
+        textColor: UIColor
+    ) -> NSAttributedString {
+        let diameter = max(24.0, min(46.0, round(arabicFont.pointSize * 1.02)))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        strokeColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let colorKey = "\(Int(r * 255))_\(Int(g * 255))_\(Int(b * 255))"
+        let cacheKey = "\(ayahNumber)_\(Int(diameter))_\(colorKey)"
+
+        let image: UIImage
+        if let cached = badgeImageCache[cacheKey] {
+            image = cached
+        } else {
+            let size = CGSize(width: diameter + 6, height: diameter + 2)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = UIScreen.main.scale
+            format.opaque = false
+            let renderer = UIGraphicsImageRenderer(size: size, format: format)
+            let rendered = renderer.image { ctx in
+                let lineWidth = max(1.15, diameter * 0.048)
+                let circleRect = CGRect(
+                    x: 3 + lineWidth / 2,
+                    y: 1 + lineWidth / 2,
+                    width: diameter - lineWidth,
+                    height: diameter - lineWidth
+                )
+                ctx.cgContext.setStrokeColor(strokeColor.cgColor)
+                ctx.cgContext.setLineWidth(lineWidth)
+                ctx.cgContext.strokeEllipse(in: circleRect)
+
+                let numeral = arabicNumerals(ayahNumber)
+                let digitCount = numeral.count
+                let numScale: CGFloat = digitCount >= 3 ? 0.36 : (digitCount == 2 ? 0.44 : 0.50)
+                let numFont = UIFont.systemFont(ofSize: max(10, diameter * numScale), weight: .semibold)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: numFont,
+                    .foregroundColor: textColor
+                ]
+                let textSize = (numeral as NSString).size(withAttributes: attrs)
+                let textRect = CGRect(
+                    x: circleRect.midX - textSize.width / 2,
+                    y: circleRect.midY - textSize.height / 2,
+                    width: textSize.width,
+                    height: textSize.height
+                )
+                (numeral as NSString).draw(in: textRect, withAttributes: attrs)
+            }
+            if badgeImageCache.count > 400 {
+                badgeImageCache.removeAll(keepingCapacity: true)
+            }
+            badgeImageCache[cacheKey] = rendered
+            image = rendered
+        }
+
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        let yOffset = (arabicFont.capHeight - image.size.height) / 2.0 - diameter * 0.06
+        attachment.bounds = CGRect(x: 0, y: yOffset, width: image.size.width, height: image.size.height)
+
+        let combined = NSMutableAttributedString(string: "\u{2009}")
+        combined.append(NSAttributedString(attachment: attachment))
+        combined.append(NSAttributedString(string: "\u{2009}"))
+        return combined
     }
 
     static let juzArabicTitles: [Int: String] = [
@@ -297,14 +371,17 @@ enum QuranTextHelper {
         juzArabicTitles[juz] ?? "الجزء \(arabicNumerals(juz))"
     }
 
-    /// Strips any leading UTF-8 BOM or Bismillah prefix that AlQuran.cloud includes inside Ayah 1 of Surahs 2...114.
+    /// Strips any leading UTF-8 BOM, zero-width artifacts, or Bismillah prefix that AlQuran.cloud includes inside Ayah 1 of Surahs 2...114.
     static func cleanedAyahText(
         _ rawText: String,
         surahNumber: Int,
         ayahNumber: Int,
         isTajweed: Bool
     ) -> String {
-        let trimmed = rawText.replacingOccurrences(of: "\u{FEFF}", with: "")
+        let trimmed = rawText
+            .replacingOccurrences(of: "\u{FEFF}", with: "")
+            .replacingOccurrences(of: "\u{200B}", with: "")
+            .replacingOccurrences(of: "\u{0672}", with: "\u{0670}") // Normalize AlQuran.cloud wavy-alef to Uthmanic dagger alef
         guard surahNumber != 1, surahNumber != 9, ayahNumber == 1 else {
             return trimmed
         }
@@ -419,73 +496,142 @@ enum TajweedRuleLegend: CaseIterable, Identifiable {
     }
 }
 
-/// Fast, zero-crash linear parser for AlQuran.cloud Tajweed bracket syntax (`[code[:id][text]`).
+/// Fast, zero-leak Unicode-scalar stack parser for AlQuran.cloud Tajweed bracket syntax (`[code[:id][text]`).
+/// Builds ONE unbroken Arabic string and applies foreground color attributes by UTF-16 range,
+/// extending combining-mark starts backward to their base letter so CoreText never draws dotted circles (`◌`)
+/// or breaks Arabic cursive shaping.
 enum TajweedParser {
-    /// Parses Tajweed-tagged text into an `NSAttributedString` for high-performance UIKit Mushaf rendering.
+    private static func isArabicCombiningScalar(_ scalar: Unicode.Scalar) -> Bool {
+        let v = scalar.value
+        return (v >= 0x064B && v <= 0x065F)
+            || v == 0x0670
+            || (v >= 0x06D6 && v <= 0x06ED)
+            || (v >= 0x0610 && v <= 0x061A)
+    }
+
+    /// Parses Tajweed-tagged text into a single contiguous `NSMutableAttributedString`.
     static func nsAttributedString(
         from taggedText: String,
         font: UIFont,
         baseColor: UIColor,
         isDark: Bool
     ) -> NSMutableAttributedString {
-        let result = NSMutableAttributedString()
-        let baseAttrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: baseColor
-        ]
+        // Normalize wavy alef U+0672 -> dagger alef U+0670 so all fonts render cleanly without dotted circles
+        let normalized = taggedText.replacingOccurrences(of: "\u{0672}", with: "\u{0670}")
+        let scalars = Array(normalized.unicodeScalars)
+        let count = scalars.count
 
-        let chars = Array(taggedText)
-        let count = chars.count
+        var plainScalars: [Unicode.Scalar] = []
+        plainScalars.reserveCapacity(count)
+
+        // Track active color per output scalar index (0 = base color)
+        var colorCodePerScalar: [UInt8] = []
+        colorCodePerScalar.reserveCapacity(count)
+
+        var codeStack: [UInt8] = []
         var i = 0
-        var plainBuffer = ""
-
-        func flushPlain() {
-            if !plainBuffer.isEmpty {
-                result.append(NSAttributedString(string: plainBuffer, attributes: baseAttrs))
-                plainBuffer.removeAll(keepingCapacity: true)
-            }
-        }
 
         while i < count {
-            if chars[i] == "[", i + 2 < count, chars[i + 1].isASCII, chars[i + 1].isLowercase {
-                let code = chars[i + 1]
-                var j = i + 2
-                // Optional numeric ID like ":123"
-                if j < count && chars[j] == ":" {
-                    j += 1
-                    while j < count && chars[j].isNumber {
+            let sc = scalars[i]
+            // Match `[code` or `[code:digits` followed by `[`
+            if sc == "[", i + 2 < count {
+                let nextVal = scalars[i + 1].value
+                if nextVal >= 97 && nextVal <= 122 { // ASCII 'a'...'z'
+                    var j = i + 2
+                    if j < count && scalars[j] == ":" {
                         j += 1
+                        while j < count && scalars[j].value >= 48 && scalars[j].value <= 57 {
+                            j += 1
+                        }
                     }
-                }
-                if j < count && chars[j] == "[" {
-                    // Found valid opening `[code[:id][`, find matching `]`
-                    let contentStart = j + 1
-                    var k = contentStart
-                    while k < count && chars[k] != "]" {
-                        k += 1
-                    }
-                    if k < count {
-                        flushPlain()
-                        let segment = String(chars[contentStart..<k])
-                        let color = TajweedRuleLegend.category(for: code)?.uiColor(isDark: isDark) ?? baseColor
-                        result.append(
-                            NSAttributedString(
-                                string: segment,
-                                attributes: [
-                                    .font: font,
-                                    .foregroundColor: color
-                                ]
-                            )
-                        )
-                        i = k + 1
+                    if j < count && scalars[j] == "[" {
+                        codeStack.append(UInt8(nextVal))
+                        i = j + 1
                         continue
                     }
                 }
             }
-            plainBuffer.append(chars[i])
+
+            if sc == "]" {
+                if !codeStack.isEmpty {
+                    codeStack.removeLast()
+                }
+                i += 1
+                continue
+            }
+
+            if sc == "[" {
+                // Skip any stray malformed bracket
+                i += 1
+                continue
+            }
+
+            plainScalars.append(sc)
+            colorCodePerScalar.append(codeStack.last ?? 0)
             i += 1
         }
-        flushPlain()
+
+        // Prevent dotted circles (◌): if a Tajweed color starts on a combining vowel mark,
+        // pull the preceding base letter into the same color run.
+        let outCount = plainScalars.count
+        if outCount > 1 {
+            for idx in 1..<outCount {
+                let code = colorCodePerScalar[idx]
+                if code != 0 && colorCodePerScalar[idx - 1] == 0 && isArabicCombiningScalar(plainScalars[idx]) {
+                    var back = idx - 1
+                    while back > 0 && isArabicCombiningScalar(plainScalars[back]) {
+                        colorCodePerScalar[back] = code
+                        back -= 1
+                    }
+                    colorCodePerScalar[back] = code
+                }
+            }
+        }
+
+        // Build single unbroken plain string + UTF-16 offsets per scalar
+        var plainString = ""
+        plainString.unicodeScalars.reserveCapacity(outCount)
+        var utf16Offsets = [Int](repeating: 0, count: outCount + 1)
+        var utf16Pos = 0
+        for idx in 0..<outCount {
+            let s = plainScalars[idx]
+            utf16Offsets[idx] = utf16Pos
+            plainString.unicodeScalars.append(s)
+            utf16Pos += s.utf16.count
+        }
+        utf16Offsets[outCount] = utf16Pos
+
+        let result = NSMutableAttributedString(
+            string: plainString,
+            attributes: [
+                .font: font,
+                .foregroundColor: baseColor
+            ]
+        )
+
+        // Apply contiguous color spans in one linear pass
+        var idx = 0
+        while idx < outCount {
+            let code = colorCodePerScalar[idx]
+            if code == 0 {
+                idx += 1
+                continue
+            }
+            var end = idx + 1
+            while end < outCount && colorCodePerScalar[end] == code {
+                end += 1
+            }
+            let charCode = Character(Unicode.Scalar(code))
+            if let color = TajweedRuleLegend.category(for: charCode)?.uiColor(isDark: isDark) {
+                let startU16 = utf16Offsets[idx]
+                let lenU16 = utf16Offsets[end] - startU16
+                if lenU16 > 0 {
+                    result.addAttribute(.foregroundColor, value: color, range: NSRange(location: startU16, length: lenU16))
+                }
+            }
+            idx = end
+        }
+
         return result
     }
 

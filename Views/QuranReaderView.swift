@@ -1,7 +1,32 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Custom UITextView With Subtle Horizontal Mushaf Line Separators
+// MARK: - Isolated Top Live Prayer Strip (Prevents 15s Timer From Re-rendering QuranReaderView)
+
+private struct ReaderPrayerStatusStrip: View {
+    @EnvironmentObject private var prayerManager: PrayerManager
+    let isDark: Bool
+    let accent: Color
+
+    var body: some View {
+        HStack {
+            Text("\(prayerManager.currentActivePrayer.rawValue) ends \(prayerManager.countdownText)")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(isDark ? .white.opacity(0.82) : .black.opacity(0.75))
+
+            Spacer()
+
+            Text("\(prayerManager.nextUpcomingPrayer.rawValue) at \(prayerManager.formattedTime(prayerManager.nextPrayerTimestamp))")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(accent)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(isDark ? Color(white: 0.10) : Color(white: 0.92))
+    }
+}
+
+// MARK: - Custom UITextView With Viewport-Only Horizontal Line Separators (120fps Safe)
 
 final class MushafLineTextView: UITextView {
     var showsLineSeparators: Bool = true {
@@ -28,25 +53,33 @@ final class MushafLineTextView: UITextView {
         ctx.setLineWidth(0.75)
 
         let insetTop = textContainerInset.top
-        let fullRange = layoutManager.glyphRange(for: textContainer)
+        let insetLeft = textContainerInset.left
+        // Enumerate ONLY the glyphs intersecting the visible draw rect (O(visible lines), not entire surah!)
+        let containerRect = rect
+            .offsetBy(dx: -insetLeft, dy: -insetTop)
+            .insetBy(dx: 0, dy: -40)
+        let visibleGlyphRange = layoutManager.glyphRange(forBoundingRect: containerRect, in: textContainer)
         let horizontalInset: CGFloat = 14
 
-        layoutManager.enumerateLineFragments(forGlyphRange: fullRange) { lineRect, _, _, _, _ in
-            let y = lineRect.maxY + insetTop + 2
-            guard y >= rect.minY - 4 && y <= rect.maxY + 4 else { return }
-            ctx.move(to: CGPoint(x: horizontalInset, y: y))
-            ctx.addLine(to: CGPoint(x: self.bounds.width - horizontalInset, y: y))
-            ctx.strokePath()
+        if visibleGlyphRange.length > 0 {
+            layoutManager.enumerateLineFragments(forGlyphRange: visibleGlyphRange) { lineRect, _, _, _, _ in
+                let y = lineRect.maxY + insetTop + 2
+                guard y >= rect.minY - 4 && y <= rect.maxY + 4 else { return }
+                ctx.move(to: CGPoint(x: horizontalInset, y: y))
+                ctx.addLine(to: CGPoint(x: self.bounds.width - horizontalInset, y: y))
+                ctx.strokePath()
+            }
         }
 
         ctx.restoreGState()
     }
 }
 
-// MARK: - Smooth 60/120Hz CADisplayLink Auto-Scrolling Mushaf Surface
+// MARK: - Locked-120fps Sub-Pixel CADisplayLink Auto-Scrolling Mushaf Surface
 
 struct SmoothMushafScrollView: UIViewRepresentable {
     let attributedText: NSAttributedString
+    let renderVersion: Int
     let ayahCharOffsets: [(ayah: Int, location: Int)]
     let initialScrollFraction: Double
     let targetAyahToJump: Int?
@@ -55,7 +88,9 @@ struct SmoothMushafScrollView: UIViewRepresentable {
     let isAutoScrolling: Bool
     let isAutoScrollPaused: Bool
     let pointsPerSecond: CGFloat
-    let onScrollProgress: (Int, Double, CGFloat, CGFloat) -> Void
+    let onVisibleAyahChanged: (Int) -> Void
+    let onAutoScrollTickUI: (Double) -> Void
+    let onPersistPosition: (Int, Double) -> Void
     let onUserManualDrag: () -> Void
     let onReachedEnd: () -> Void
 
@@ -64,7 +99,8 @@ struct SmoothMushafScrollView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> MushafLineTextView {
-        let textView = MushafLineTextView()
+        // Explicit TextKit 1 layoutManager ensures accurate line-fragment geometry & fast scrolling
+        let textView = MushafLineTextView(usingTextLayoutManager: false)
         textView.isEditable = false
         textView.isSelectable = false
         textView.backgroundColor = .clear
@@ -79,6 +115,7 @@ struct SmoothMushafScrollView: UIViewRepresentable {
             ? UIColor.white.withAlphaComponent(0.14)
             : UIColor.black.withAlphaComponent(0.12)
         context.coordinator.textView = textView
+        context.coordinator.lastRenderVersion = renderVersion
         context.coordinator.applyInitialScrollIfNeeded()
         return textView
     }
@@ -90,14 +127,18 @@ struct SmoothMushafScrollView: UIViewRepresentable {
             ? UIColor.white.withAlphaComponent(0.14)
             : UIColor.black.withAlphaComponent(0.12)
 
-        if !uiView.attributedText.isEqual(to: attributedText) {
+        // O(1) version integer check — NEVER compare 60k-char NSAttributedString during scrolling!
+        if context.coordinator.lastRenderVersion != renderVersion {
+            context.coordinator.lastRenderVersion = renderVersion
             let previousMax = max(1, uiView.contentSize.height - uiView.bounds.height)
             let preservedRatio = max(0, min(1, uiView.contentOffset.y / previousMax))
             uiView.attributedText = attributedText
             uiView.layoutIfNeeded()
             if context.coordinator.hasAppliedInitialScroll {
                 let newMax = max(0, uiView.contentSize.height - uiView.bounds.height)
-                uiView.setContentOffset(CGPoint(x: 0, y: newMax * preservedRatio), animated: false)
+                let newY = newMax * preservedRatio
+                uiView.setContentOffset(CGPoint(x: 0, y: newY), animated: false)
+                context.coordinator.exactScrollY = newY
             }
         }
 
@@ -111,16 +152,23 @@ struct SmoothMushafScrollView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: MushafLineTextView, coordinator: Coordinator) {
         coordinator.stopDisplayLink()
+        coordinator.flushFinalPosition()
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: SmoothMushafScrollView
         weak var textView: MushafLineTextView?
         var hasAppliedInitialScroll = false
+        var lastRenderVersion: Int = -1
         var lastJumpedAyah: Int?
+        var exactScrollY: CGFloat = 0
+
         private var displayLink: CADisplayLink?
         private var lastTimestamp: CFTimeInterval = 0
-        private var lastReportedTime: CFTimeInterval = 0
+        private var lastAyahCheckTime: CFTimeInterval = 0
+        private var lastUITickTime: CFTimeInterval = 0
+        private var lastPersistTime: CFTimeInterval = 0
+        private var lastReportedAyah: Int = 1
 
         init(parent: SmoothMushafScrollView) {
             self.parent = parent
@@ -128,7 +176,7 @@ struct SmoothMushafScrollView: UIViewRepresentable {
 
         func applyInitialScrollIfNeeded() {
             guard !hasAppliedInitialScroll else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
                 guard let self, let tv = self.textView else { return }
                 tv.layoutIfNeeded()
                 self.hasAppliedInitialScroll = true
@@ -137,9 +185,13 @@ struct SmoothMushafScrollView: UIViewRepresentable {
                     self.scrollToAyah(targetAyah, animated: false)
                 } else if self.parent.initialScrollFraction > 0.01 {
                     let maxOffset = max(0, tv.contentSize.height - tv.bounds.height)
-                    tv.setContentOffset(CGPoint(x: 0, y: maxOffset * CGFloat(self.parent.initialScrollFraction)), animated: false)
+                    let y = maxOffset * CGFloat(self.parent.initialScrollFraction)
+                    tv.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                    self.exactScrollY = y
+                } else {
+                    self.exactScrollY = tv.contentOffset.y
                 }
-                self.reportCurrentPosition(force: true)
+                self.checkVisibleAyah(force: true)
             }
         }
 
@@ -152,12 +204,16 @@ struct SmoothMushafScrollView: UIViewRepresentable {
             let maxOffset = max(0, tv.contentSize.height - tv.bounds.height)
             let y = max(0, min(maxOffset, rect.origin.y + tv.textContainerInset.top - 12))
             tv.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
+            exactScrollY = y
         }
 
         func syncDisplayLink() {
             let shouldRun = parent.isAutoScrolling && !parent.isAutoScrollPaused
             if shouldRun {
                 if displayLink == nil {
+                    if let tv = textView {
+                        exactScrollY = tv.contentOffset.y
+                    }
                     lastTimestamp = 0
                     let link = CADisplayLink(target: self, selector: #selector(handleTick(_:)))
                     link.add(to: .main, forMode: .common)
@@ -178,6 +234,7 @@ struct SmoothMushafScrollView: UIViewRepresentable {
             guard let tv = textView else { return }
             if lastTimestamp == 0 {
                 lastTimestamp = link.timestamp
+                exactScrollY = tv.contentOffset.y
                 return
             }
             let dt = min(0.05, max(0, link.timestamp - lastTimestamp))
@@ -186,17 +243,34 @@ struct SmoothMushafScrollView: UIViewRepresentable {
             let maxOffset = max(0, tv.contentSize.height - tv.bounds.height)
             guard maxOffset > 2 else { return }
 
-            let nextY = tv.contentOffset.y + parent.pointsPerSecond * CGFloat(dt)
-            if nextY >= maxOffset {
-                tv.setContentOffset(CGPoint(x: 0, y: maxOffset), animated: false)
-                reportCurrentPosition(force: true)
+            // Sub-pixel floating-point accumulator keeps slow & fast paces silky smooth at 60/120Hz
+            exactScrollY += parent.pointsPerSecond * CGFloat(dt)
+            if exactScrollY >= maxOffset {
+                exactScrollY = maxOffset
+                tv.contentOffset = CGPoint(x: 0, y: maxOffset)
+                flushFinalPosition()
                 stopDisplayLink()
                 parent.onReachedEnd()
                 return
             }
 
-            tv.setContentOffset(CGPoint(x: 0, y: nextY), animated: false)
-            reportCurrentPosition(force: false)
+            tv.contentOffset = CGPoint(x: 0, y: exactScrollY)
+
+            // Update 1/4 Juz pill at most once per second (1Hz) — zero SwiftUI overhead per frame!
+            let now = link.timestamp
+            if now - lastUITickTime >= 1.0 {
+                lastUITickTime = now
+                let fraction = Double(exactScrollY / maxOffset)
+                parent.onAutoScrollTickUI(fraction)
+                checkVisibleAyah(force: false)
+            }
+
+            // Persist Last Read periodically (every 8s) during long auto-scroll sessions
+            if now - lastPersistTime >= 8.0 {
+                lastPersistTime = now
+                let fraction = Double(exactScrollY / maxOffset)
+                parent.onPersistPosition(lastReportedAyah, fraction)
+            }
         }
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -206,59 +280,78 @@ struct SmoothMushafScrollView: UIViewRepresentable {
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            reportCurrentPosition(force: false)
+            // Keep accumulator synced when user drags manually
+            if displayLink == nil {
+                exactScrollY = scrollView.contentOffset.y
+                checkVisibleAyah(force: false)
+            }
         }
 
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-            reportCurrentPosition(force: true)
+            exactScrollY = scrollView.contentOffset.y
+            checkVisibleAyah(force: true)
+            flushFinalPosition()
         }
 
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
             if !decelerate {
-                reportCurrentPosition(force: true)
+                exactScrollY = scrollView.contentOffset.y
+                checkVisibleAyah(force: true)
+                flushFinalPosition()
             }
         }
 
-        private func reportCurrentPosition(force: Bool) {
+        func flushFinalPosition() {
             guard let tv = textView else { return }
-            let now = CACurrentMediaTime()
-            if !force && (now - lastReportedTime) < 0.35 {
-                return
-            }
-            lastReportedTime = now
-
             let maxOffset = max(1, tv.contentSize.height - tv.bounds.height)
             let currentY = max(0, min(maxOffset, tv.contentOffset.y))
             let fraction = Double(currentY / maxOffset)
+            parent.onPersistPosition(lastReportedAyah, fraction)
+        }
 
-            // Determine visible ayah near top of viewport
-            let probePoint = CGPoint(x: tv.bounds.width * 0.5, y: currentY + 36)
+        private func checkVisibleAyah(force: Bool) {
+            guard let tv = textView, !parent.ayahCharOffsets.isEmpty else { return }
+            let now = CACurrentMediaTime()
+            if !force && (now - lastAyahCheckTime) < 0.45 {
+                return
+            }
+            lastAyahCheckTime = now
+
+            let probePoint = CGPoint(x: tv.bounds.width * 0.5, y: max(0, tv.contentOffset.y) + 36)
             let charIndex = tv.layoutManager.characterIndex(
                 for: probePoint,
                 in: tv.textContainer,
                 fractionOfDistanceBetweenInsertionPoints: nil
             )
 
-            var visibleAyah = parent.ayahCharOffsets.first?.ayah ?? 1
-            for entry in parent.ayahCharOffsets {
-                if entry.location <= charIndex {
-                    visibleAyah = entry.ayah
+            // Binary search over sorted ayahCharOffsets (O(log N) instead of O(N))
+            var lo = 0
+            var hi = parent.ayahCharOffsets.count - 1
+            var foundIdx = 0
+            while lo <= hi {
+                let mid = (lo + hi) / 2
+                if parent.ayahCharOffsets[mid].location <= charIndex {
+                    foundIdx = mid
+                    lo = mid + 1
                 } else {
-                    break
+                    hi = mid - 1
                 }
             }
 
-            parent.onScrollProgress(visibleAyah, fraction, currentY, maxOffset)
+            let visibleAyah = parent.ayahCharOffsets[foundIdx].ayah
+            if visibleAyah != lastReportedAyah {
+                lastReportedAyah = visibleAyah
+                parent.onVisibleAyahChanged(visibleAyah)
+            }
         }
     }
 }
 
-// MARK: - Full-Screen Quran Reader View (Mushaf Lines + Verse Cards + Auto-Scroll)
+// MARK: - Full-Screen Quran Reader View (Mushaf Lines + Verse Cards + 120fps Auto-Scroll)
 
 struct QuranReaderView: View {
     @EnvironmentObject private var quranManager: QuranManager
     @EnvironmentObject private var audioManager: QuranAudioManager
-    @EnvironmentObject private var prayerManager: PrayerManager
     @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
@@ -268,11 +361,16 @@ struct QuranReaderView: View {
     @State private var initialScrollFraction: Double
     @State private var jumpTargetAyah: Int?
 
-    // Auto-scroll state
+    // Cached Mushaf text (rebuilt ONLY when surah / script / fontSize / translation / theme changes!)
+    @State private var cachedMushafText: NSAttributedString = NSAttributedString()
+    @State private var cachedAyahOffsets: [(ayah: Int, location: Int)] = []
+    @State private var mushafRenderVersion: Int = 0
+    @State private var isBuildingSurahText: Bool = false
+
+    // Auto-scroll state (UI pill updated at 1Hz only — zero per-frame SwiftUI churn!)
     @State private var isAutoScrollMode: Bool = false
     @State private var isAutoScrollPaused: Bool = false
-    @State private var currentScrollY: CGFloat = 0
-    @State private var maxScrollY: CGFloat = 1
+    @State private var scrollFractionForUI: Double = 0
 
     // Sheets & dialogs
     @State private var isShowingBookmarksSheet: Bool = false
@@ -290,6 +388,7 @@ struct QuranReaderView: View {
         _currentSurahNumber = State(initialValue: max(1, min(114, surahNumber)))
         _currentVisibleAyah = State(initialValue: max(1, startAyah))
         _initialScrollFraction = State(initialValue: initialScrollFraction)
+        _scrollFractionForUI = State(initialValue: initialScrollFraction)
         _jumpTargetAyah = State(initialValue: startAyah > 1 ? startAyah : nil)
     }
 
@@ -301,8 +400,13 @@ struct QuranReaderView: View {
         quranManager.ayah(surahNumber: currentSurahNumber, ayahNumber: currentVisibleAyah) ?? surah?.ayahs.first
     }
 
+    /// Cache key that triggers a single rebuild of the Mushaf NSAttributedString when visual inputs change.
+    private var mushafCacheKey: String {
+        let isDark = themeManager.isDark(systemScheme: systemScheme)
+        return "\(currentSurahNumber)-\(quranManager.scriptStyle.rawValue)-\(quranManager.isTajweedActive)-\(Int(quranManager.fontSize))-\(quranManager.showTranslation)-\(quranManager.showHizbInfo)-\(isDark)-\(themeManager.accentTheme.rawValue)"
+    }
+
     /// Maps `minutesPerJuz` (10...90) into smooth scroll speed in points/sec.
-    /// Baseline: 30 min/juz ≈ 26 pt/sec at 32pt font, scaled proportionally with font size.
     private var autoScrollPointsPerSecond: CGFloat {
         let pace = max(10.0, min(90.0, quranManager.minutesPerJuz))
         let fontScale = max(0.65, quranManager.fontSize / 32.0)
@@ -312,13 +416,8 @@ struct QuranReaderView: View {
     /// Estimated remaining seconds in the current ¼ Juz (Rub') at the active `minutesPerJuz` pace.
     private var quarterJuzRemainingSeconds: Int {
         let quarterDurationSeconds = (quranManager.minutesPerJuz / 4.0) * 60.0
-        let frac = maxScrollY > 1 ? Double(currentScrollY / maxScrollY) : 0.0
-        let remainingFraction = max(0.02, 1.0 - frac)
+        let remainingFraction = max(0.02, 1.0 - scrollFractionForUI)
         return max(1, Int((quarterDurationSeconds * remainingFraction).rounded()))
-    }
-
-    private var quarterJuzFractionProgress: Double {
-        maxScrollY > 1 ? min(1.0, max(0.0, Double(currentScrollY / maxScrollY))) : 0.0
     }
 
     var body: some View {
@@ -334,28 +433,67 @@ struct QuranReaderView: View {
             bg.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // 1. Top Live Prayer Strip (Matches Quran Majeed Screen 1)
-                topPrayerStatusStrip(isDark: isDark, secondaryText: secondaryText, accent: accent)
+                // 1. Top Live Prayer Strip (Isolated child view so 15s prayer ticks never re-render reader)
+                ReaderPrayerStatusStrip(isDark: isDark, accent: accent)
 
                 // 2. Surah / Juz / Page Header Bar
                 readerNavigationHeader(
                     isDark: isDark,
                     primaryText: primaryText,
                     secondaryText: secondaryText,
-                    border: border,
-                    accent: accent
+                    border: border
                 )
 
                 // 3. Main Reading Surface
                 if let surah {
                     if quranManager.readingLayout == .mushafLines {
-                        mushafLinesBody(
-                            surah: surah,
-                            isDark: isDark,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            accent: accent
-                        )
+                        ZStack {
+                            if cachedMushafText.length > 0 {
+                                SmoothMushafScrollView(
+                                    attributedText: cachedMushafText,
+                                    renderVersion: mushafRenderVersion,
+                                    ayahCharOffsets: cachedAyahOffsets,
+                                    initialScrollFraction: initialScrollFraction,
+                                    targetAyahToJump: jumpTargetAyah,
+                                    isDark: isDark,
+                                    showLineSeparators: quranManager.showLineSeparators,
+                                    isAutoScrolling: isAutoScrollMode,
+                                    isAutoScrollPaused: isAutoScrollPaused,
+                                    pointsPerSecond: autoScrollPointsPerSecond,
+                                    onVisibleAyahChanged: { newAyah in
+                                        currentVisibleAyah = newAyah
+                                    },
+                                    onAutoScrollTickUI: { frac in
+                                        scrollFractionForUI = frac
+                                    },
+                                    onPersistPosition: { ayah, frac in
+                                        scrollFractionForUI = frac
+                                        quranManager.updateLastRead(
+                                            surahNumber: surah.number,
+                                            ayahNumber: ayah,
+                                            scrollFraction: frac
+                                        )
+                                    },
+                                    onUserManualDrag: {
+                                        isAutoScrollPaused = true
+                                    },
+                                    onReachedEnd: {
+                                        if currentSurahNumber < 114 {
+                                            switchToSurah(currentSurahNumber + 1, startAyah: 1, keepAutoScroll: true)
+                                        } else {
+                                            isAutoScrollPaused = true
+                                        }
+                                    }
+                                )
+                                .id("mushaf-surah-\(surah.number)")
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
+
+                            if isBuildingSurahText {
+                                ProgressView()
+                                    .tint(accent)
+                            }
+                        }
                     } else {
                         verseCardsBody(
                             surah: surah,
@@ -413,6 +551,9 @@ struct QuranReaderView: View {
         }
         .navigationBarHidden(true)
         .toolbar(.hidden, for: .tabBar)
+        .task(id: mushafCacheKey) {
+            await rebuildCachedMushafText()
+        }
         .onAppear {
             updateIdleTimer()
             quranManager.updateLastRead(
@@ -424,11 +565,10 @@ struct QuranReaderView: View {
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             stopVerseCardAutoScroll()
-            let frac = maxScrollY > 1 ? Double(currentScrollY / maxScrollY) : initialScrollFraction
             quranManager.updateLastRead(
                 surahNumber: currentSurahNumber,
                 ayahNumber: currentVisibleAyah,
-                scrollFraction: frac
+                scrollFraction: scrollFractionForUI
             )
         }
         .onChange(of: isAutoScrollMode) { _, _ in
@@ -485,23 +625,199 @@ struct QuranReaderView: View {
         UIApplication.shared.isIdleTimerDisabled = quranManager.disableStandbyWhileReading || isAutoScrollMode
     }
 
-    // MARK: - Top Live Prayer Status Strip
+    // MARK: - Cached Mushaf Attributed String Builder (Runs ONCE per setting/surah change!)
 
-    private func topPrayerStatusStrip(isDark: Bool, secondaryText: Color, accent: Color) -> some View {
-        HStack {
-            Text("\(prayerManager.currentActivePrayer.rawValue) ends \(prayerManager.countdownText)")
-                .font(.caption2.weight(.semibold).monospacedDigit())
-                .foregroundStyle(isDark ? .white.opacity(0.82) : .black.opacity(0.75))
+    private func rebuildCachedMushafText() async {
+        guard let surah else { return }
+        let isDark = themeManager.isDark(systemScheme: systemScheme)
+        let style = quranManager.scriptStyle
+        let isTajweed = quranManager.isTajweedActive
+        let fontSize = quranManager.fontSize
+        let showTrans = quranManager.showTranslation
+        let showHizb = quranManager.showHizbInfo
+        let accentUIColor = UIColor(themeManager.accentColor)
 
-            Spacer()
-
-            Text("\(prayerManager.nextUpcomingPrayer.rawValue) at \(prayerManager.formattedTime(prayerManager.nextPrayerTimestamp))")
-                .font(.caption2.weight(.semibold).monospacedDigit())
-                .foregroundStyle(accent)
+        if cachedMushafText.length == 0 {
+            isBuildingSurahText = true
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .background(isDark ? Color(white: 0.10) : Color(white: 0.92))
+
+        let built = buildMushafAttributedText(
+            surah: surah,
+            style: style,
+            isTajweed: isTajweed,
+            fontSize: fontSize,
+            showTranslation: showTrans,
+            showHizbInfo: showHizb,
+            isDark: isDark,
+            accentUIColor: accentUIColor
+        )
+
+        cachedMushafText = built.attributed
+        cachedAyahOffsets = built.offsets
+        mushafRenderVersion += 1
+        isBuildingSurahText = false
+    }
+
+    private func buildMushafAttributedText(
+        surah: QuranSurah,
+        style: QuranScriptStyle,
+        isTajweed: Bool,
+        fontSize: Double,
+        showTranslation: Bool,
+        showHizbInfo: Bool,
+        isDark: Bool,
+        accentUIColor: UIColor
+    ) -> (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)]) {
+        let result = NSMutableAttributedString()
+        var offsets: [(ayah: Int, location: Int)] = []
+        offsets.reserveCapacity(surah.ayahCount)
+
+        let arabicFont = style.uiFont(size: CGFloat(fontSize))
+        let headerFont = style.uiFont(size: CGFloat(fontSize + 8))
+        let translationFont = UIFont.systemFont(ofSize: CGFloat(max(14, fontSize * 0.48)), weight: .regular)
+        let badgeFont = UIFont.systemFont(ofSize: 12, weight: .semibold)
+
+        let baseColor: UIColor = isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
+        let mutedColor: UIColor = isDark ? UIColor.white.withAlphaComponent(0.62) : UIColor.black.withAlphaComponent(0.55)
+        let circleStrokeColor: UIColor = isDark ? UIColor.white.withAlphaComponent(0.75) : UIColor.black.withAlphaComponent(0.60)
+
+        // Centered Surah Calligraphy Header
+        let headerPara = NSMutableParagraphStyle()
+        headerPara.alignment = .center
+        headerPara.baseWritingDirection = .rightToLeft
+        headerPara.paragraphSpacing = 14
+        result.append(
+            NSAttributedString(
+                string: "\(surah.arabicName)\n",
+                attributes: [
+                    .font: headerFont,
+                    .foregroundColor: baseColor,
+                    .paragraphStyle: headerPara
+                ]
+            )
+        )
+
+        if surah.showsBismillahHeader {
+            let bismillah = style.usesIndoPakText
+                ? "بِسۡمِ اللهِ الرَّحۡمٰنِ الرَّحِيۡمِ\n"
+                : "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\n"
+            let bisPara = NSMutableParagraphStyle()
+            bisPara.alignment = .center
+            bisPara.baseWritingDirection = .rightToLeft
+            bisPara.paragraphSpacing = 18
+            result.append(
+                NSAttributedString(
+                    string: bismillah,
+                    attributes: [
+                        .font: arabicFont,
+                        .foregroundColor: accentUIColor,
+                        .paragraphStyle: bisPara
+                    ]
+                )
+            )
+        }
+
+        // Flowing Mushaf RTL Paragraph Style
+        let bodyPara = NSMutableParagraphStyle()
+        bodyPara.alignment = showTranslation ? .right : .justified
+        bodyPara.baseWritingDirection = .rightToLeft
+        bodyPara.lineSpacing = CGFloat(max(14, fontSize * 0.52))
+        bodyPara.paragraphSpacing = showTranslation ? 8 : 4
+
+        let transPara = NSMutableParagraphStyle()
+        transPara.alignment = .left
+        transPara.baseWritingDirection = .leftToRight
+        transPara.lineSpacing = 4
+        transPara.paragraphSpacing = 18
+
+        var lastHizbQuarter = -1
+
+        for ayah in surah.ayahs {
+            offsets.append((ayah: ayah.number, location: result.length))
+
+            if showHizbInfo && (ayah.hizbQuarter != lastHizbQuarter || ayah.isSajda) {
+                var tags: [String] = []
+                if ayah.hizbQuarter != lastHizbQuarter && lastHizbQuarter != -1 {
+                    let hizb = ((ayah.hizbQuarter - 1) / 4) + 1
+                    tags.append("۞ Hizb \(hizb)")
+                }
+                if ayah.isSajda {
+                    tags.append("۩ Sajda")
+                }
+                if !tags.isEmpty {
+                    let tagStr = "  [\(tags.joined(separator: " • "))]  "
+                    result.append(
+                        NSAttributedString(
+                            string: tagStr,
+                            attributes: [
+                                .font: badgeFont,
+                                .foregroundColor: accentUIColor,
+                                .paragraphStyle: bodyPara
+                            ]
+                        )
+                    )
+                }
+            }
+            lastHizbQuarter = ayah.hizbQuarter
+
+            let rawText: String
+            if style.usesIndoPakText {
+                rawText = QuranTextHelper.cleanedAyahText(ayah.indopakText, surahNumber: surah.number, ayahNumber: ayah.number, isTajweed: false)
+            } else if isTajweed {
+                rawText = QuranTextHelper.cleanedAyahText(ayah.tajweedText, surahNumber: surah.number, ayahNumber: ayah.number, isTajweed: true)
+            } else {
+                rawText = QuranTextHelper.cleanedAyahText(ayah.uthmaniText, surahNumber: surah.number, ayahNumber: ayah.number, isTajweed: false)
+            }
+
+            if isTajweed {
+                let parsed = TajweedParser.nsAttributedString(
+                    from: rawText,
+                    font: arabicFont,
+                    baseColor: baseColor,
+                    isDark: isDark
+                )
+                parsed.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: 0, length: parsed.length))
+                result.append(parsed)
+            } else {
+                result.append(
+                    NSAttributedString(
+                        string: rawText,
+                        attributes: [
+                            .font: arabicFont,
+                            .foregroundColor: baseColor,
+                            .paragraphStyle: bodyPara
+                        ]
+                    )
+                )
+            }
+
+            // Crisp Vector Circle Ayah Number Badge (Numeral Centered Inside Circle Across All 4 Fonts!)
+            let badge = QuranTextHelper.ayahCircleAttachment(
+                ayahNumber: ayah.number,
+                arabicFont: arabicFont,
+                strokeColor: circleStrokeColor,
+                textColor: baseColor
+            )
+            let mutableBadge = NSMutableAttributedString(attributedString: badge)
+            mutableBadge.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: 0, length: mutableBadge.length))
+            result.append(mutableBadge)
+
+            if showTranslation {
+                result.append(NSAttributedString(string: "\n"))
+                result.append(
+                    NSAttributedString(
+                        string: "\(ayah.number). \(ayah.englishText)\n",
+                        attributes: [
+                            .font: translationFont,
+                            .foregroundColor: mutedColor,
+                            .paragraphStyle: transPara
+                        ]
+                    )
+                )
+            }
+        }
+
+        return (result, offsets)
     }
 
     // MARK: - Top Surah / Juz / Page Header
@@ -510,8 +826,7 @@ struct QuranReaderView: View {
         isDark: Bool,
         primaryText: Color,
         secondaryText: Color,
-        border: Color,
-        accent: Color
+        border: Color
     ) -> some View {
         let juzNum = currentAyahModel?.juz ?? surah?.firstJuz ?? 1
         let pageNum = currentAyahModel?.page ?? surah?.firstPage ?? 1
@@ -588,7 +903,7 @@ struct QuranReaderView: View {
                     .stroke(Color.white.opacity(0.25), lineWidth: 2.5)
                     .frame(width: 34, height: 34)
                 Circle()
-                    .trim(from: 0, to: quarterJuzFractionProgress)
+                    .trim(from: 0, to: scrollFractionForUI)
                     .stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .frame(width: 34, height: 34)
                     .rotationEffect(.degrees(-90))
@@ -611,203 +926,6 @@ struct QuranReaderView: View {
         .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
     }
 
-    // MARK: - Mushaf Lines Body (Smooth CADisplayLink UITextView)
-
-    private func mushafLinesBody(
-        surah: QuranSurah,
-        isDark: Bool,
-        primaryText: Color,
-        secondaryText: Color,
-        accent: Color
-    ) -> some View {
-        let built = buildMushafAttributedText(surah: surah, isDark: isDark)
-
-        return SmoothMushafScrollView(
-            attributedText: built.attributed,
-            ayahCharOffsets: built.offsets,
-            initialScrollFraction: initialScrollFraction,
-            targetAyahToJump: jumpTargetAyah,
-            isDark: isDark,
-            showLineSeparators: quranManager.showLineSeparators,
-            isAutoScrolling: isAutoScrollMode,
-            isAutoScrollPaused: isAutoScrollPaused,
-            pointsPerSecond: autoScrollPointsPerSecond,
-            onScrollProgress: { visibleAyah, fraction, curY, maxY in
-                currentVisibleAyah = visibleAyah
-                currentScrollY = curY
-                maxScrollY = maxY
-                quranManager.updateLastRead(
-                    surahNumber: surah.number,
-                    ayahNumber: visibleAyah,
-                    scrollFraction: fraction
-                )
-            },
-            onUserManualDrag: {
-                isAutoScrollPaused = true
-            },
-            onReachedEnd: {
-                if currentSurahNumber < 114 {
-                    switchToSurah(currentSurahNumber + 1, startAyah: 1, keepAutoScroll: true)
-                } else {
-                    isAutoScrollPaused = true
-                }
-            }
-        )
-        .id("mushaf-\(surah.number)-\(quranManager.scriptStyle.rawValue)-\(quranManager.isTajweedActive)-\(Int(quranManager.fontSize))-\(quranManager.showTranslation)-\(isDark)")
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func buildMushafAttributedText(
-        surah: QuranSurah,
-        isDark: Bool
-    ) -> (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)]) {
-        let result = NSMutableAttributedString()
-        var offsets: [(ayah: Int, location: Int)] = []
-
-        let arabicFont = quranManager.scriptStyle.uiFont(size: CGFloat(quranManager.fontSize))
-        let headerFont = quranManager.scriptStyle.uiFont(size: CGFloat(quranManager.fontSize + 8))
-        let markerFont = UIFont.systemFont(ofSize: CGFloat(max(16, quranManager.fontSize * 0.62)), weight: .medium)
-        let translationFont = UIFont.systemFont(ofSize: CGFloat(max(14, quranManager.fontSize * 0.48)), weight: .regular)
-        let badgeFont = UIFont.systemFont(ofSize: 12, weight: .semibold)
-
-        let baseColor: UIColor = isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
-        let mutedColor: UIColor = isDark ? UIColor.white.withAlphaComponent(0.62) : UIColor.black.withAlphaComponent(0.55)
-        let markerColor: UIColor = UIColor(themeManager.accentColor)
-
-        // Centered Surah Calligraphy Header
-        let headerPara = NSMutableParagraphStyle()
-        headerPara.alignment = .center
-        headerPara.baseWritingDirection = .rightToLeft
-        headerPara.paragraphSpacing = 14
-        result.append(
-            NSAttributedString(
-                string: "\(surah.arabicName)\n",
-                attributes: [
-                    .font: headerFont,
-                    .foregroundColor: baseColor,
-                    .paragraphStyle: headerPara
-                ]
-            )
-        )
-
-        if surah.showsBismillahHeader {
-            let bismillah = quranManager.scriptStyle.usesIndoPakText
-                ? "بِسۡمِ اللهِ الرَّحۡمٰنِ الرَّحِيۡمِ\n"
-                : "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\n"
-            let bisPara = NSMutableParagraphStyle()
-            bisPara.alignment = .center
-            bisPara.baseWritingDirection = .rightToLeft
-            bisPara.paragraphSpacing = 18
-            result.append(
-                NSAttributedString(
-                    string: bismillah,
-                    attributes: [
-                        .font: arabicFont,
-                        .foregroundColor: markerColor,
-                        .paragraphStyle: bisPara
-                    ]
-                )
-            )
-        }
-
-        // Flowing Mushaf RTL Paragraph Style
-        let bodyPara = NSMutableParagraphStyle()
-        bodyPara.alignment = quranManager.showTranslation ? .right : .justified
-        bodyPara.baseWritingDirection = .rightToLeft
-        bodyPara.lineSpacing = CGFloat(max(14, quranManager.fontSize * 0.52))
-        bodyPara.paragraphSpacing = quranManager.showTranslation ? 8 : 4
-
-        let transPara = NSMutableParagraphStyle()
-        transPara.alignment = .left
-        transPara.baseWritingDirection = .leftToRight
-        transPara.lineSpacing = 4
-        transPara.paragraphSpacing = 18
-
-        var lastHizbQuarter = -1
-
-        for ayah in surah.ayahs {
-            offsets.append((ayah: ayah.number, location: result.length))
-
-            // Optional Hizb / Sajda marker badge when crossing a Rub' boundary or Sajda verse
-            if quranManager.showHizbInfo && (ayah.hizbQuarter != lastHizbQuarter || ayah.isSajda) {
-                var tags: [String] = []
-                if ayah.hizbQuarter != lastHizbQuarter && lastHizbQuarter != -1 {
-                    let hizb = ((ayah.hizbQuarter - 1) / 4) + 1
-                    tags.append("۞ Hizb \(hizb)")
-                }
-                if ayah.isSajda {
-                    tags.append("۩ Sajda")
-                }
-                if !tags.isEmpty {
-                    let tagStr = "  [\(tags.joined(separator: " • "))]  "
-                    result.append(
-                        NSAttributedString(
-                            string: tagStr,
-                            attributes: [
-                                .font: badgeFont,
-                                .foregroundColor: markerColor,
-                                .paragraphStyle: bodyPara
-                            ]
-                        )
-                    )
-                }
-            }
-            lastHizbQuarter = ayah.hizbQuarter
-
-            let text = quranManager.displayText(for: ayah, in: surah.number)
-            if quranManager.isTajweedActive {
-                let parsed = TajweedParser.nsAttributedString(
-                    from: text,
-                    font: arabicFont,
-                    baseColor: baseColor,
-                    isDark: isDark
-                )
-                parsed.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: 0, length: parsed.length))
-                result.append(parsed)
-            } else {
-                result.append(
-                    NSAttributedString(
-                        string: text,
-                        attributes: [
-                            .font: arabicFont,
-                            .foregroundColor: baseColor,
-                            .paragraphStyle: bodyPara
-                        ]
-                    )
-                )
-            }
-
-            // Ayah Number End Marker
-            result.append(
-                NSAttributedString(
-                    string: QuranTextHelper.verseEndMarker(ayah.number),
-                    attributes: [
-                        .font: markerFont,
-                        .foregroundColor: markerColor,
-                        .paragraphStyle: bodyPara
-                    ]
-                )
-            )
-
-            // Optional English Translation directly below each ayah
-            if quranManager.showTranslation {
-                result.append(NSAttributedString(string: "\n"))
-                result.append(
-                    NSAttributedString(
-                        string: "\(ayah.number). \(ayah.englishText)\n",
-                        attributes: [
-                            .font: translationFont,
-                            .foregroundColor: mutedColor,
-                            .paragraphStyle: transPara
-                        ]
-                    )
-                )
-            }
-        }
-
-        return (result, offsets)
-    }
-
     // MARK: - Verse Cards Body
 
     private func verseCardsBody(
@@ -825,7 +943,6 @@ struct QuranReaderView: View {
         return ScrollViewReader { proxy in
             ScrollView(showsIndicators: true) {
                 LazyVStack(spacing: 12) {
-                    // Surah Banner
                     VStack(spacing: 6) {
                         Text(surah.arabicName)
                             .font(quranManager.scriptStyle.swiftUIFont(size: CGFloat(quranManager.fontSize + 6)))
@@ -856,12 +973,19 @@ struct QuranReaderView: View {
 
                         VStack(alignment: .trailing, spacing: 12) {
                             HStack {
+                                // Clean Arabic Circle Badge + Reference
+                                ZStack {
+                                    Circle()
+                                        .stroke(primaryText.opacity(0.65), lineWidth: 1.2)
+                                        .frame(width: 28, height: 28)
+                                    Text(QuranTextHelper.arabicNumerals(ayah.number))
+                                        .font(.system(size: ayah.number >= 100 ? 10 : 12, weight: .semibold))
+                                        .foregroundStyle(primaryText)
+                                }
+
                                 Text("\(surah.number):\(ayah.number)")
                                     .font(.caption.weight(.bold).monospacedDigit())
                                     .foregroundStyle(accent)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(accent.opacity(0.14), in: Capsule())
 
                                 if quranManager.showHizbInfo && ayah.isSajda {
                                     Text("۩ Sajda")
@@ -925,18 +1049,10 @@ struct QuranReaderView: View {
                         .id(ayah.number)
                         .onAppear {
                             currentVisibleAyah = ayah.number
-                            let frac = Double(ayah.number) / Double(max(1, surah.ayahCount))
-                            currentScrollY = CGFloat(ayah.number)
-                            maxScrollY = CGFloat(max(1, surah.ayahCount))
-                            quranManager.updateLastRead(
-                                surahNumber: surah.number,
-                                ayahNumber: ayah.number,
-                                scrollFraction: frac
-                            )
+                            scrollFractionForUI = Double(ayah.number) / Double(max(1, surah.ayahCount))
                         }
                     }
 
-                    // Next / Previous Surah Footer Buttons
                     HStack(spacing: 12) {
                         if currentSurahNumber > 1 {
                             Button {
@@ -1158,7 +1274,6 @@ struct QuranReaderView: View {
 
     private func autoScrollControlPill(accent: Color) -> some View {
         HStack(spacing: 12) {
-            // Play / Pause
             Button {
                 isAutoScrollPaused.toggle()
             } label: {
@@ -1170,10 +1285,8 @@ struct QuranReaderView: View {
             }
             .buttonStyle(.plain)
 
-            // Slower (-) / Faster (+) Speed Steppers
             HStack(spacing: 0) {
                 Button {
-                    // Slower = more minutes per Juz
                     quranManager.minutesPerJuz = min(90, quranManager.minutesPerJuz + 5)
                 } label: {
                     Image(systemName: "minus")
@@ -1188,7 +1301,6 @@ struct QuranReaderView: View {
                     .frame(width: 1, height: 20)
 
                 Button {
-                    // Faster = fewer minutes per Juz
                     quranManager.minutesPerJuz = max(10, quranManager.minutesPerJuz - 5)
                 } label: {
                     Image(systemName: "plus")
@@ -1200,7 +1312,6 @@ struct QuranReaderView: View {
             }
             .background(Color.white.opacity(0.10), in: Capsule())
 
-            // Current Pace Pill (e.g. "30 min/juz")
             Button {
                 isShowingPacePicker = true
             } label: {
@@ -1213,7 +1324,6 @@ struct QuranReaderView: View {
             }
             .buttonStyle(.plain)
 
-            // Stop Auto-Scroll
             Button {
                 withAnimation(.snappy(duration: 0.24)) {
                     isAutoScrollMode = false
@@ -1238,11 +1348,13 @@ struct QuranReaderView: View {
     // MARK: - Helper Navigation
 
     private func switchToSurah(_ newSurah: Int, startAyah: Int, keepAutoScroll: Bool) {
+        cachedMushafText = NSAttributedString()
+        cachedAyahOffsets = []
         currentSurahNumber = max(1, min(114, newSurah))
         currentVisibleAyah = max(1, startAyah)
         initialScrollFraction = 0
+        scrollFractionForUI = 0
         jumpTargetAyah = startAyah > 1 ? startAyah : nil
-        currentScrollY = 0
         if !keepAutoScroll {
             isAutoScrollMode = false
             isAutoScrollPaused = false
@@ -1266,7 +1378,6 @@ struct QuranReaderView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 14) {
-                        // Quick Save Current Position Button
                         Button {
                             isShowingBookmarksSheet = false
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -1359,7 +1470,6 @@ struct QuranReaderView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
-                        // Font Size Slider with Live Arabic Preview (Screen 2)
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 Text("Font Size")
@@ -1377,7 +1487,6 @@ struct QuranReaderView: View {
                         .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
 
-                        // 4 Script Presets
                         VStack(spacing: 8) {
                             ForEach(QuranScriptStyle.allCases) { style in
                                 let isSelected = quranManager.scriptStyle == style
@@ -1410,7 +1519,6 @@ struct QuranReaderView: View {
                         .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
 
-                        // Reading Layout & Toggles
                         VStack(spacing: 12) {
                             Picker("Layout", selection: $quranManager.readingLayout) {
                                 ForEach(QuranReadingLayout.allCases) { layout in
@@ -1430,7 +1538,6 @@ struct QuranReaderView: View {
                         .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
 
-                        // Audio Player Shortcut
                         Button {
                             isShowingMoreSettingsSheet = false
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {

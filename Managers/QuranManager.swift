@@ -308,13 +308,11 @@ final class QuranManager: ObservableObject {
         guard let data = try? JSONEncoder().encode(value) else { return }
         UserDefaults.standard.set(data, forKey: Keys.lastRead)
         NSUbiquitousKeyValueStore.default.set(data, forKey: Keys.lastRead)
-        _ = NSUbiquitousKeyValueStore.default.synchronize()
     }
 
     private func persistBookmarks() {
         guard let data = try? JSONEncoder().encode(bookmarks) else { return }
         UserDefaults.standard.set(data, forKey: Keys.bookmarks)
         NSUbiquitousKeyValueStore.default.set(data, forKey: Keys.bookmarks)
-        _ = NSUbiquitousKeyValueStore.default.synchronize()
     }
 }
