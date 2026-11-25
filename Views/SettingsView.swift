@@ -1,8 +1,12 @@
 import SwiftUI
+import UIKit
 
 enum SettingsSectionDestination: Hashable {
     case notifications
     case athanVoice
+    case quran
+    case quranFont
+    case quranDownloads
     case appearance
     case calculation
     case location
@@ -13,9 +17,12 @@ struct SettingsView: View {
     @EnvironmentObject private var prayerManager: PrayerManager
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var notificationManager: NotificationManager
+    @EnvironmentObject private var quranManager: QuranManager
+    @EnvironmentObject private var audioManager: QuranAudioManager
     @Environment(\.colorScheme) private var systemScheme
 
     @State private var navigationPath: [SettingsSectionDestination] = []
+    @State private var isShowingTajweedLegend: Bool = false
 
     var body: some View {
         let isDark = themeManager.isDark(systemScheme: systemScheme)
@@ -51,6 +58,18 @@ struct SettingsView: View {
                             subtitle: notificationManager.isPrayerNotificationsEnabled
                                 ? "On • \(notificationManager.selectedReciter.displayName)"
                                 : "Off",
+                            card: card,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            border: border,
+                            accent: accent
+                        )
+
+                        settingsCategoryRow(
+                            destination: .quran,
+                            icon: "book.fill",
+                            title: "Quran & Audio",
+                            subtitle: "\(quranManager.scriptStyle.displayName) • \(audioManager.selectedReciter.shortName)",
                             card: card,
                             primaryText: primaryText,
                             secondaryText: secondaryText,
@@ -136,6 +155,11 @@ struct SettingsView: View {
         }
         .onDisappear {
             notificationManager.stopAudioPreview()
+        }
+        .sheet(isPresented: $isShowingTajweedLegend) {
+            TajweedRulesLegendSheet()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -223,6 +247,12 @@ struct SettingsView: View {
             notificationsSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .athanVoice:
             athanVoiceSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+        case .quran:
+            quranSettingsSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+        case .quranFont:
+            quranFontPresetsSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+        case .quranDownloads:
+            QuranOfflineDownloadsView()
         case .appearance:
             appearanceSubView(bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .calculation:
@@ -450,6 +480,344 @@ struct SettingsView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
+    }
+
+    // MARK: - 1c. Quran & Audio Settings Sub-View
+
+    private func quranSettingsSubView(
+        isDark: Bool,
+        bg: Color,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        ZStack {
+            bg.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    // Font & Script Picker + Tajweed Legend
+                    VStack(spacing: 0) {
+                        NavigationLink(value: SettingsSectionDestination.quranFont) {
+                            HStack {
+                                Label("Quran Font & Script", systemImage: "textformat")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Text(quranManager.scriptStyle.displayName)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(accent)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(secondaryText)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().overlay(border).padding(.horizontal, 16)
+
+                        Button {
+                            isShowingTajweedLegend = true
+                        } label: {
+                            HStack {
+                                Label("Tajweed Rules", systemImage: "paintpalette.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Text("Show")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(secondaryText)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(secondaryText)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+
+                    // Live Font Size Slider Card (Matches Screen 2)
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Font Size")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Text("\(Int(quranManager.fontSize)) pt")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(secondaryText)
+                            }
+
+                            Spacer()
+
+                            Text("سُورَةُ")
+                                .font(quranManager.scriptStyle.swiftUIFont(size: CGFloat(quranManager.fontSize)))
+                                .foregroundStyle(primaryText)
+                                .frame(minHeight: 46)
+                        }
+
+                        Slider(value: $quranManager.fontSize, in: 20...48, step: 1)
+                            .tint(accent)
+                    }
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+
+                    // Reading Layout & Display Toggles
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Reading Layout")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(primaryText)
+
+                        Picker("Layout", selection: $quranManager.readingLayout) {
+                            ForEach(QuranReadingLayout.allCases) { layout in
+                                Text(layout.displayName).tag(layout)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        Divider().overlay(border)
+
+                        Toggle("Line Separators", isOn: $quranManager.showLineSeparators).tint(accent)
+                        Toggle("Page Numbers", isOn: $quranManager.showPageNumbers).tint(accent)
+                        Toggle("Show Hizb & Sajda Info", isOn: $quranManager.showHizbInfo).tint(accent)
+                        Toggle("English Translation", isOn: $quranManager.showTranslation).tint(accent)
+                        Toggle("Disable Standby While Reading", isOn: $quranManager.disableStandbyWhileReading).tint(accent)
+                        Toggle("Background Audio", isOn: $audioManager.backgroundAudioEnabled).tint(accent)
+
+                        Divider().overlay(border)
+
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Auto-Scroll Speed")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(primaryText)
+                                Text("Lower minutes = faster scrolling")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+                            Spacer()
+                            Stepper(
+                                "\(Int(quranManager.minutesPerJuz)) min/juz",
+                                value: $quranManager.minutesPerJuz,
+                                in: 10...90,
+                                step: 5
+                            )
+                            .labelsHidden()
+                            Text("\(Int(quranManager.minutesPerJuz)) min/juz")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(accent)
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(primaryText)
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+
+                    // 5 Curated Quran Audio Reciters
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("QURAN AUDIO RECITERS")
+                            .font(.caption.weight(.bold))
+                            .tracking(1.1)
+                            .foregroundStyle(secondaryText)
+                            .padding(.leading, 4)
+
+                        VStack(spacing: 6) {
+                            ForEach(QuranReciter.allCases) { reciter in
+                                let isSelected = audioManager.selectedReciter == reciter
+                                Button {
+                                    withAnimation(.snappy(duration: 0.2)) {
+                                        audioManager.switchReciter(reciter)
+                                    }
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(reciter.displayName)
+                                                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                                                .foregroundStyle(primaryText)
+                                            Text(reciter.originSubtitle)
+                                                .font(.caption2)
+                                                .foregroundStyle(secondaryText)
+                                        }
+                                        Spacer()
+                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(isSelected ? accent : secondaryText.opacity(0.35))
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(
+                                        isSelected ? accent.opacity(0.12) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(10)
+                        .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+                    }
+
+                    // Offline Downloads Sub-Page Link
+                    NavigationLink(value: SettingsSectionDestination.quranDownloads) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Offline Audio Downloads")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Text("\(audioManager.downloadedSurahs.count) surahs cached • \(QuranAudioManager.formatBytes(audioManager.totalDownloadedBytes))")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(secondaryText)
+                        }
+                        .padding(16)
+                        .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(20)
+            }
+        }
+        .navigationTitle("Quran & Audio")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - 1d. Quran Font & Script Presets Sub-View (4 Cards Like Screen 1)
+
+    private func quranFontPresetsSubView(
+        isDark: Bool,
+        bg: Color,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let baseUIColor: UIColor = isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
+        let sampleTajweed = "مِلَّةَ [q[إِبْ]رَ[n[ـٰ]هِ[p[ي]مَ حَنِيفًا"
+        let samplePlain = "مِلَّةَ إِبْرَٰهِيمَ حَنِيفًا"
+        let sampleIndoPak = "مِلَّةَ اِبۡرٰهِيۡمَ حَنِيۡفًا"
+
+        return ZStack {
+            bg.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(spacing: 10) {
+                        ForEach(QuranScriptStyle.allCases) { style in
+                            let isSelected = quranManager.scriptStyle == style
+                            Button {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    quranManager.scriptStyle = style
+                                }
+                            } label: {
+                                HStack(spacing: 14) {
+                                    // Live Arabic Sample Preview Box
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .fill(isDark ? Color.black.opacity(0.65) : Color.black.opacity(0.05))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .stroke(isSelected ? accent.opacity(0.7) : border, lineWidth: 1)
+                                            )
+
+                                        if style == .mushafTajweed || (style == .uthmanic && quranManager.uthmanicTajweedEnabled) {
+                                            Text(TajweedParser.swiftUIAttributedString(
+                                                from: sampleTajweed,
+                                                font: style.uiFont(size: 19),
+                                                baseColor: baseUIColor,
+                                                isDark: isDark
+                                            ))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                            .padding(.horizontal, 8)
+                                        } else {
+                                            Text(style == .indopak ? sampleIndoPak : samplePlain)
+                                                .font(style.swiftUIFont(size: 19))
+                                                .foregroundStyle(primaryText)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.75)
+                                                .padding(.horizontal, 8)
+                                        }
+                                    }
+                                    .frame(width: 126, height: 58)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(style.displayName)
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(primaryText)
+                                        Text(style.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(secondaryText)
+                                    }
+
+                                    Spacer()
+
+                                    if isSelected {
+                                        Image(systemName: "checkmark")
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(accent)
+                                    }
+                                }
+                                .padding(12)
+                                .background(
+                                    isSelected ? accent.opacity(0.14) : card,
+                                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .stroke(isSelected ? accent.opacity(0.55) : border, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    // Tajweed Color Toggle — Available ONLY for Uthmanic (Indopak does not support Tajweed)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle(isOn: $quranManager.uthmanicTajweedEnabled) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Tajweed Colors on Uthmanic")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(quranManager.scriptStyle.supportsTajweedToggle ? primaryText : secondaryText)
+                                Text(
+                                    quranManager.scriptStyle == .indopak
+                                    ? "Tajweed color coding is only available for Uthmanic and Mushaf Tajweed scripts."
+                                    : quranManager.scriptStyle == .mushafTajweed
+                                    ? "Always active with Mushaf Tajweed."
+                                    : quranManager.scriptStyle == .mushaf
+                                    ? "Switch to Mushaf Tajweed or Uthmanic to enable Tajweed colors."
+                                    : "Color-code Tajweed rules using the Uthmanic Arabic font."
+                                )
+                                .font(.caption2)
+                                .foregroundStyle(secondaryText)
+                            }
+                        }
+                        .tint(accent)
+                        .disabled(!quranManager.scriptStyle.supportsTajweedToggle)
+                    }
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
+                }
+                .padding(20)
+            }
+        }
+        .navigationTitle("Quran Font")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - 2. Appearance & Theme Sub-View
@@ -739,5 +1107,7 @@ struct SettingsView: View {
         .environmentObject(PrayerManager())
         .environmentObject(ThemeManager())
         .environmentObject(NotificationManager())
+        .environmentObject(QuranManager())
+        .environmentObject(QuranAudioManager())
 }
 #endif

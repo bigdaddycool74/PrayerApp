@@ -148,6 +148,12 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Payload/PrayerAndQibla.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Payload/PrayerAndQibla.app/Info.plist
 
+          # Verify offline Quran dataset & custom Quranic fonts inside the compiled .app bundle
+          test -f Payload/PrayerAndQibla.app/quran_data.json
+          test -f Payload/PrayerAndQibla.app/KFGQPCUthmanicHafs.ttf
+          test -f Payload/PrayerAndQibla.app/IndoPakQuran.ttf
+          test -f Payload/PrayerAndQibla.app/AmiriQuran.ttf
+
           # Verify embedded WidgetKit extension inside PlugIns/
           WIDGET_PLIST="Payload/PrayerAndQibla.app/PlugIns/PrayerWidgets.appex/Info.plist"
           test -f "${WIDGET_PLIST}"

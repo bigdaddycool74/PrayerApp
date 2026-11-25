@@ -3,6 +3,7 @@ import SwiftUI
 enum AppTab: Hashable {
     case prayer
     case qibla
+    case quran
     case settings
 }
 
@@ -24,6 +25,12 @@ struct ContentView: View {
                 }
                 .tag(AppTab.qibla)
 
+            QuranView()
+                .tabItem {
+                    Label("Quran", systemImage: "book.fill")
+                }
+                .tag(AppTab.quran)
+
             SettingsView()
                 .tabItem {
                     Label("Settings", systemImage: "gearshape.fill")
@@ -41,5 +48,7 @@ struct ContentView: View {
         .environmentObject(PrayerManager())
         .environmentObject(ThemeManager())
         .environmentObject(NotificationManager())
+        .environmentObject(QuranManager())
+        .environmentObject(QuranAudioManager())
 }
 #endif

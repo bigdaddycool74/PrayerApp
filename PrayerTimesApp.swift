@@ -6,6 +6,9 @@ struct PrayerTimesApp: App {
     @StateObject private var prayerManager = PrayerManager()
     @StateObject private var themeManager = ThemeManager()
     @StateObject private var notificationManager = NotificationManager()
+    @StateObject private var quranManager = QuranManager()
+    @StateObject private var quranAudioManager = QuranAudioManager()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -14,6 +17,8 @@ struct PrayerTimesApp: App {
                 .environmentObject(prayerManager)
                 .environmentObject(themeManager)
                 .environmentObject(notificationManager)
+                .environmentObject(quranManager)
+                .environmentObject(quranAudioManager)
                 .preferredColorScheme(themeManager.appearanceMode.colorScheme)
                 .onAppear {
                     locationManager.requestAccess()
@@ -40,6 +45,9 @@ struct PrayerTimesApp: App {
                     Task {
                         await notificationManager.rescheduleNotifications()
                     }
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    quranAudioManager.handleScenePhaseChanged(isBackground: newPhase == .background)
                 }
         }
     }

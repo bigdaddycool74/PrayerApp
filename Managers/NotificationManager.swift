@@ -120,6 +120,7 @@ final class NotificationManager: NSObject, ObservableObject {
     private weak var observedPrayerManager: PrayerManager?
     private var cancellables = Set<AnyCancellable>()
     private var audioPlayer: AVAudioPlayer?
+    private var quranAudioObserver: NSObjectProtocol?
 
     // MARK: - Initialization
 
@@ -135,6 +136,22 @@ final class NotificationManager: NSObject, ObservableObject {
 
         super.init()
         loadSavedModes()
+
+        quranAudioObserver = NotificationCenter.default.addObserver(
+            forName: QuranAudioManager.quranAudioWillStartNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.stopAudioPreview()
+            }
+        }
+    }
+
+    deinit {
+        if let quranAudioObserver {
+            NotificationCenter.default.removeObserver(quranAudioObserver)
+        }
     }
 
     // MARK: - In-App Athan Audio Preview (`AVAudioPlayer`)
@@ -147,6 +164,7 @@ final class NotificationManager: NSObject, ObservableObject {
         }
 
         stopAudioPreview()
+        NotificationCenter.default.post(name: QuranAudioManager.athanPreviewWillStartNotification, object: nil)
 
         guard let url = Bundle.main.url(forResource: reciter.resourceBaseName, withExtension: "caf") else {
             return

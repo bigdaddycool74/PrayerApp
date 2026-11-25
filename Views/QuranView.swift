@@ -1,0 +1,559 @@
+import SwiftUI
+
+private enum QuranBrowseSegment: String, CaseIterable, Identifiable {
+    case surahs = "Surahs"
+    case juz = "Juz"
+    case bookmarks = "Bookmarks"
+
+    var id: String { rawValue }
+}
+
+private struct QuranReaderRoute: Hashable {
+    let surahNumber: Int
+    let startAyah: Int
+    let scrollFraction: Double
+}
+
+struct QuranView: View {
+    @EnvironmentObject private var quranManager: QuranManager
+    @EnvironmentObject private var audioManager: QuranAudioManager
+    @EnvironmentObject private var themeManager: ThemeManager
+    @Environment(\.colorScheme) private var systemScheme
+
+    @State private var activeSegment: QuranBrowseSegment = .surahs
+    @State private var searchText: String = ""
+    @State private var readerRoute: QuranReaderRoute?
+    @State private var isShowingNowPlayingSheet: Bool = false
+
+    private var filteredSurahs: [QuranSurah] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return quranManager.surahs }
+        return quranManager.surahs.filter {
+            $0.englishName.lowercased().contains(q) ||
+            $0.englishTranslation.lowercased().contains(q) ||
+            $0.arabicName.contains(q) ||
+            String($0.number) == q
+        }
+    }
+
+    var body: some View {
+        let bg = themeManager.backgroundColor(systemScheme: systemScheme)
+        let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
+        let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
+        let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
+        let border = themeManager.subtleBorderColor(systemScheme: systemScheme)
+        let accent = themeManager.accentColor
+
+        NavigationStack {
+            ZStack(alignment: .bottom) {
+                bg.ignoresSafeArea()
+
+                if !quranManager.isLoaded {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                            .tint(accent)
+                        Text("Loading Holy Quran...")
+                            .font(.subheadline)
+                            .foregroundStyle(secondaryText)
+                    }
+                } else {
+                    VStack(spacing: 14) {
+                        // Top Header + Audio Player Button
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Quran")
+                                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                                    .foregroundStyle(primaryText)
+                                Text("\(quranManager.scriptStyle.displayName) • \(audioManager.selectedReciter.shortName)")
+                                    .font(.caption)
+                                    .foregroundStyle(secondaryText)
+                            }
+
+                            Spacer()
+
+                            Button {
+                                isShowingNowPlayingSheet = true
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: audioManager.isPlaying ? "waveform" : "headphones")
+                                        .font(.caption.weight(.bold))
+                                    Text("Listen")
+                                        .font(.caption.weight(.bold))
+                                }
+                                .foregroundStyle(audioManager.isPlaying ? .black : primaryText)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(
+                                    audioManager.isPlaying ? accent : card,
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().stroke(border, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+
+                        // Continue Reading & Listen Resume Card
+                        continueReadingCard(
+                            card: card,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            border: border,
+                            accent: accent
+                        )
+                        .padding(.horizontal, 20)
+
+                        // Segment Switcher: Surahs | Juz | Bookmarks
+                        HStack(spacing: 6) {
+                            ForEach(QuranBrowseSegment.allCases) { segment in
+                                let isSelected = activeSegment == segment
+                                Button {
+                                    withAnimation(.snappy(duration: 0.22)) {
+                                        activeSegment = segment
+                                    }
+                                } label: {
+                                    Text(segment.rawValue)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(isSelected ? .black : primaryText.opacity(0.8))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 9)
+                                        .background(
+                                            isSelected ? accent : card,
+                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .stroke(isSelected ? .clear : border, lineWidth: 1)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+
+                        // Search Bar (Surahs tab)
+                        if activeSegment == .surahs {
+                            HStack(spacing: 8) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(secondaryText)
+                                TextField("Search 114 surahs by name or number...", text: $searchText)
+                                    .font(.subheadline)
+                                    .foregroundStyle(primaryText)
+                                if !searchText.isEmpty {
+                                    Button {
+                                        searchText = ""
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(secondaryText)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(border, lineWidth: 1)
+                            )
+                            .padding(.horizontal, 20)
+                        }
+
+                        // List Content
+                        ScrollView(showsIndicators: false) {
+                            LazyVStack(spacing: 8) {
+                                switch activeSegment {
+                                case .surahs:
+                                    ForEach(filteredSurahs) { surah in
+                                        surahRow(
+                                            surah: surah,
+                                            card: card,
+                                            primaryText: primaryText,
+                                            secondaryText: secondaryText,
+                                            border: border,
+                                            accent: accent
+                                        )
+                                    }
+
+                                case .juz:
+                                    ForEach(quranManager.juzEntries) { entry in
+                                        juzRow(
+                                            entry: entry,
+                                            card: card,
+                                            primaryText: primaryText,
+                                            secondaryText: secondaryText,
+                                            border: border,
+                                            accent: accent
+                                        )
+                                    }
+
+                                case .bookmarks:
+                                    bookmarksList(
+                                        card: card,
+                                        primaryText: primaryText,
+                                        secondaryText: secondaryText,
+                                        border: border,
+                                        accent: accent
+                                    )
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, audioManager.currentSurahNumber != nil ? 96 : 24)
+                        }
+                    }
+                }
+
+                // Floating Mini-Player Bar
+                if audioManager.currentSurahNumber != nil {
+                    QuranMiniPlayerBar {
+                        isShowingNowPlayingSheet = true
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .navigationBarHidden(true)
+            .navigationDestination(item: $readerRoute) { route in
+                QuranReaderView(
+                    surahNumber: route.surahNumber,
+                    startAyah: route.startAyah,
+                    initialScrollFraction: route.scrollFraction
+                )
+            }
+        }
+        .sheet(isPresented: $isShowingNowPlayingSheet) {
+            QuranNowPlayingSheet()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+        .onChange(of: quranManager.isLoaded) { _, loaded in
+            if loaded {
+                audioManager.registerSurahs(quranManager.surahs)
+            }
+        }
+        .onAppear {
+            if quranManager.isLoaded {
+                audioManager.registerSurahs(quranManager.surahs)
+            }
+        }
+    }
+
+    // MARK: - Continue Reading Hero Card
+
+    private func continueReadingCard(
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let last = quranManager.lastRead
+        let lastSurah = quranManager.surah(number: last.surahNumber)
+        let lastAyah = quranManager.ayah(surahNumber: last.surahNumber, ayahNumber: last.ayahNumber)
+
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Image(systemName: "book.fill")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(accent)
+                    Text("LAST READ")
+                        .font(.system(size: 10, weight: .heavy))
+                        .tracking(1.0)
+                        .foregroundStyle(accent)
+                }
+
+                Text(lastSurah?.englishName ?? "Al-Faatiha")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(primaryText)
+
+                Text("Ayah \(last.ayahNumber) • Juz \(lastAyah?.juz ?? 1) • Page \(lastAyah?.page ?? 1)")
+                    .font(.caption)
+                    .foregroundStyle(secondaryText)
+            }
+
+            Spacer()
+
+            HStack(spacing: 8) {
+                Button {
+                    audioManager.play(
+                        surahNumber: last.surahNumber,
+                        englishName: lastSurah?.englishName,
+                        arabicName: lastSurah?.arabicName
+                    )
+                } label: {
+                    Image(systemName: (audioManager.currentSurahNumber == last.surahNumber && audioManager.isPlaying) ? "pause.fill" : "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(primaryText)
+                        .frame(width: 38, height: 38)
+                        .background(primaryText.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    readerRoute = QuranReaderRoute(
+                        surahNumber: last.surahNumber,
+                        startAyah: last.ayahNumber,
+                        scrollFraction: last.scrollFraction
+                    )
+                } label: {
+                    Text("Resume")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .background(
+            ZStack {
+                card
+                RadialGradient(
+                    colors: [accent.opacity(0.16), .clear],
+                    center: .topTrailing,
+                    startRadius: 8,
+                    endRadius: 200
+                )
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(border, lineWidth: 1)
+        )
+    }
+
+    // MARK: - Surah List Row
+
+    private func surahRow(
+        surah: QuranSurah,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let isPlayingThis = audioManager.currentSurahNumber == surah.number && audioManager.isPlaying
+        let isDownloaded = audioManager.downloadedSurahs.contains(surah.number)
+        let dlProgress = audioManager.downloadProgress(for: surah.number)
+
+        return HStack(spacing: 12) {
+            Button {
+                readerRoute = QuranReaderRoute(surahNumber: surah.number, startAyah: 1, scrollFraction: 0)
+            } label: {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(accent.opacity(0.13))
+                            .frame(width: 38, height: 38)
+                        Text("\(surah.number)")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(accent)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(surah.englishName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(primaryText)
+                        Text("\(surah.revelationType) • \(surah.ayahCount) Ayahs")
+                            .font(.caption2)
+                            .foregroundStyle(secondaryText)
+                    }
+
+                    Spacer()
+
+                    Text(surah.arabicName)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(primaryText.opacity(0.9))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            // Play / Pause Audio Directly
+            Button {
+                audioManager.play(
+                    surahNumber: surah.number,
+                    englishName: surah.englishName,
+                    arabicName: surah.arabicName
+                )
+            } label: {
+                Image(systemName: isPlayingThis ? "pause.circle.fill" : "play.circle")
+                    .font(.system(size: 23))
+                    .foregroundStyle(isPlayingThis ? accent : secondaryText)
+            }
+            .buttonStyle(.plain)
+
+            // Offline Download Button
+            if isDownloaded {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(accent)
+            } else if let progress = dlProgress {
+                Button {
+                    audioManager.cancelDownload(surahNumber: surah.number)
+                } label: {
+                    Text("\(Int(progress * 100))%")
+                        .font(.system(size: 10, weight: .bold).monospacedDigit())
+                        .foregroundStyle(accent)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    audioManager.downloadSurah(surah.number)
+                } label: {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 18))
+                        .foregroundStyle(secondaryText.opacity(0.7))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(isPlayingThis ? accent.opacity(0.45) : border, lineWidth: 1)
+        )
+    }
+
+    // MARK: - Juz Row
+
+    private func juzRow(
+        entry: QuranJuzEntry,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        Button {
+            readerRoute = QuranReaderRoute(
+                surahNumber: entry.startSurahNumber,
+                startAyah: entry.startAyahNumber,
+                scrollFraction: 0
+            )
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(accent.opacity(0.14))
+                        .frame(width: 40, height: 40)
+                    Text("\(entry.juzNumber)")
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(accent)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Juz \(entry.juzNumber)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(primaryText)
+                    Text("Starts at \(entry.startSurahEnglish) \(entry.startSurahNumber):\(entry.startAyahNumber) • Page \(entry.startPage)")
+                        .font(.caption2)
+                        .foregroundStyle(secondaryText)
+                }
+
+                Spacer()
+
+                Text(QuranTextHelper.juzArabicTitle(for: entry.juzNumber))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(primaryText.opacity(0.9))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Bookmarks List
+
+    @ViewBuilder
+    private func bookmarksList(
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        if quranManager.bookmarks.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: "bookmark.slash")
+                    .font(.title2)
+                    .foregroundStyle(secondaryText)
+                Text("No saved bookmarks yet")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(primaryText)
+                Text("Tap Bookmarks while reading any Surah to pin verses here. Your Last Read spot is always saved automatically.")
+                    .font(.caption)
+                    .foregroundStyle(secondaryText)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(28)
+            .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+        } else {
+            ForEach(quranManager.bookmarks) { bm in
+                let bmSurah = quranManager.surah(number: bm.surahNumber)
+                HStack(spacing: 12) {
+                    Button {
+                        readerRoute = QuranReaderRoute(
+                            surahNumber: bm.surahNumber,
+                            startAyah: bm.ayahNumber,
+                            scrollFraction: 0
+                        )
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bookmark.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(accent)
+                                .frame(width: 32, height: 32)
+                                .background(accent.opacity(0.14), in: Circle())
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(bm.surahNumber). \(bmSurah?.englishName ?? "Surah \(bm.surahNumber)") • Ayah \(bm.ayahNumber)")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                if !bm.label.isEmpty {
+                                    Text(bm.label)
+                                        .font(.caption)
+                                        .foregroundStyle(accent)
+                                }
+                            }
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        quranManager.removeBookmark(id: bm.id)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(secondaryText)
+                            .padding(8)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(border, lineWidth: 1))
+            }
+        }
+    }
+}
