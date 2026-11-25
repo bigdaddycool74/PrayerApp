@@ -607,8 +607,8 @@ struct SettingsView: View {
                             Stepper(
                                 "\(Int(quranManager.minutesPerJuz)) min/juz",
                                 value: $quranManager.minutesPerJuz,
-                                in: 10...90,
-                                step: 5
+                                in: 5...120,
+                                step: 1
                             )
                             .labelsHidden()
                             Text("\(Int(quranManager.minutesPerJuz)) min/juz")

@@ -284,37 +284,41 @@ enum QuranTextHelper {
         " (\(arabicNumerals(ayahNumber))) "
     }
 
-    /// Renders a crisp Retina circle badge with the Arabic-Indic ayah numeral perfectly centered inside,
+    /// Thread-safe cache for crisp Retina circle badges with Arabic-Indic ayah numerals centered inside,
     /// matching Quran Majeed across all 4 fonts (Indopak, Mushaf Tajweed, Mushaf, Uthmanic).
-    @MainActor
+    private static let badgeCacheLock = NSLock()
     private static var badgeImageCache: [String: UIImage] = [:]
 
-    @MainActor
     static func ayahCircleAttachment(
         ayahNumber: Int,
         arabicFont: UIFont,
         strokeColor: UIColor,
-        textColor: UIColor
+        textColor: UIColor,
+        screenScale: CGFloat = 3.0
     ) -> NSAttributedString {
-        let diameter = max(24.0, min(46.0, round(arabicFont.pointSize * 1.02)))
+        let diameter = max(24.0, min(46.0, round(arabicFont.pointSize * 1.0)))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         strokeColor.getRed(&r, green: &g, blue: &b, alpha: &a)
         let colorKey = "\(Int(r * 255))_\(Int(g * 255))_\(Int(b * 255))"
         let cacheKey = "\(ayahNumber)_\(Int(diameter))_\(colorKey)"
 
+        badgeCacheLock.lock()
+        let cachedImage = badgeImageCache[cacheKey]
+        badgeCacheLock.unlock()
+
         let image: UIImage
-        if let cached = badgeImageCache[cacheKey] {
-            image = cached
+        if let cachedImage {
+            image = cachedImage
         } else {
-            let size = CGSize(width: diameter + 6, height: diameter + 2)
+            let size = CGSize(width: diameter + 4, height: diameter + 2)
             let format = UIGraphicsImageRendererFormat()
-            format.scale = UIScreen.main.scale
+            format.scale = screenScale
             format.opaque = false
             let renderer = UIGraphicsImageRenderer(size: size, format: format)
             let rendered = renderer.image { ctx in
                 let lineWidth = max(1.15, diameter * 0.048)
                 let circleRect = CGRect(
-                    x: 3 + lineWidth / 2,
+                    x: 2 + lineWidth / 2,
                     y: 1 + lineWidth / 2,
                     width: diameter - lineWidth,
                     height: diameter - lineWidth
@@ -340,10 +344,12 @@ enum QuranTextHelper {
                 )
                 (numeral as NSString).draw(in: textRect, withAttributes: attrs)
             }
-            if badgeImageCache.count > 400 {
+            badgeCacheLock.lock()
+            if badgeImageCache.count > 500 {
                 badgeImageCache.removeAll(keepingCapacity: true)
             }
             badgeImageCache[cacheKey] = rendered
+            badgeCacheLock.unlock()
             image = rendered
         }
 
@@ -352,9 +358,9 @@ enum QuranTextHelper {
         let yOffset = (arabicFont.capHeight - image.size.height) / 2.0 - diameter * 0.06
         attachment.bounds = CGRect(x: 0, y: yOffset, width: image.size.width, height: image.size.height)
 
-        let combined = NSMutableAttributedString(string: "\u{2009}")
+        let combined = NSMutableAttributedString(string: " ")
         combined.append(NSAttributedString(attachment: attachment))
-        combined.append(NSAttributedString(string: "\u{2009}"))
+        combined.append(NSAttributedString(string: " "))
         return combined
     }
 
@@ -371,24 +377,50 @@ enum QuranTextHelper {
         juzArabicTitles[juz] ?? "الجزء \(arabicNumerals(juz))"
     }
 
-    /// Strips any leading UTF-8 BOM, zero-width artifacts, or Bismillah prefix that AlQuran.cloud includes inside Ayah 1 of Surahs 2...114.
+    /// Strips BOM, zero-width artifacts, inline Rub-el-Hizb symbols, font-incompatible diacritics,
+    /// IndoPak trailing waqf marks (which otherwise float over the ayah circle badge), and Bismillah prefix on Ayah 1.
     static func cleanedAyahText(
         _ rawText: String,
         surahNumber: Int,
         ayahNumber: Int,
-        isTajweed: Bool
+        isTajweed: Bool,
+        scriptStyle: QuranScriptStyle = .mushafTajweed
     ) -> String {
-        let trimmed = rawText
+        var text = rawText
             .replacingOccurrences(of: "\u{FEFF}", with: "")
             .replacingOccurrences(of: "\u{200B}", with: "")
-            .replacingOccurrences(of: "\u{0672}", with: "\u{0670}") // Normalize AlQuran.cloud wavy-alef to Uthmanic dagger alef
+            .replacingOccurrences(of: "\u{200F}", with: "")
+            .replacingOccurrences(of: "\u{06DE}", with: "") // Remove inline Rub-el-Hizb symbol (shown in header bar)
+            .replacingOccurrences(of: "\u{0672}", with: "\u{0670}") // Wavy alef -> standard Uthmanic dagger alef
+
+        // KFGQPCUthmanicHafs.ttf draws U+06DF/U+06E0 as white solid dots inside dashed circles;
+        // normalize to U+0652 which the Hafs font renders as the authentic small circular sukun.
+        if scriptStyle == .mushaf || scriptStyle == .mushafTajweed {
+            text = text
+                .replacingOccurrences(of: "\u{06DF}", with: "\u{0652}")
+                .replacingOccurrences(of: "\u{06E0}", with: "\u{0652}")
+        }
+
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Strip trailing ayah-end waqf marks (U+06D6...U+06DC) in IndoPak so tiny ج / لا glyphs
+        // do not float on top of the circular ayah number badge.
+        if scriptStyle == .indopak {
+            var scalars = Array(text.unicodeScalars)
+            while let last = scalars.last,
+                  (last.value >= 0x06D6 && last.value <= 0x06DC) || last == "\u{200F}" || last == " " {
+                scalars.removeLast()
+            }
+            text = String(String.UnicodeScalarView(scalars))
+        }
+
         guard surahNumber != 1, surahNumber != 9, ayahNumber == 1 else {
-            return trimmed
+            return text
         }
         if isTajweed {
             let marker = "رَّح[p[ِي]مِ"
-            if let range = trimmed.range(of: marker) {
-                let remainder = trimmed[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if let range = text.range(of: marker) {
+                let remainder = text[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
                 if !remainder.isEmpty {
                     return remainder
                 }
@@ -399,14 +431,14 @@ enum QuranTextHelper {
                 "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ",
                 "بِسۡمِ اللهِ الرَّحۡمٰنِ الرَّحِيۡمِ "
             ]
-            for prefix in uthmaniPrefixes where trimmed.hasPrefix(prefix) {
-                let stripped = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            for prefix in uthmaniPrefixes where text.hasPrefix(prefix) {
+                let stripped = String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !stripped.isEmpty {
                     return stripped
                 }
             }
         }
-        return trimmed
+        return text
     }
 }
 
@@ -516,8 +548,12 @@ enum TajweedParser {
         baseColor: UIColor,
         isDark: Bool
     ) -> NSMutableAttributedString {
-        // Normalize wavy alef U+0672 -> dagger alef U+0670 so all fonts render cleanly without dotted circles
-        let normalized = taggedText.replacingOccurrences(of: "\u{0672}", with: "\u{0670}")
+        // Normalize wavy alef U+0672 -> dagger alef U+0670 and high zeros -> U+0652
+        let normalized = taggedText
+            .replacingOccurrences(of: "\u{0672}", with: "\u{0670}")
+            .replacingOccurrences(of: "\u{06DF}", with: "\u{0652}")
+            .replacingOccurrences(of: "\u{06E0}", with: "\u{0652}")
+            .replacingOccurrences(of: "\u{06DE}", with: "")
         let scalars = Array(normalized.unicodeScalars)
         let count = scalars.count
 

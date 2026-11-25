@@ -134,7 +134,7 @@ final class QuranManager: ObservableObject {
         self.disableStandbyWhileReading = defaults.object(forKey: Keys.disableStandby) as? Bool ?? true
 
         let savedPace = defaults.double(forKey: Keys.minutesPerJuz)
-        self.minutesPerJuz = savedPace >= 10 ? min(90, savedPace) : 30.0
+        self.minutesPerJuz = savedPace >= 5 ? min(120, savedPace) : 30.0
 
         loadProgressAndBookmarks()
         loadBundledQuranAsync()
@@ -212,12 +212,30 @@ final class QuranManager: ObservableObject {
     /// Returns the display text for an ayah based on active script style.
     func displayText(for ayah: QuranAyah, in surahNumber: Int) -> String {
         if scriptStyle.usesIndoPakText {
-            return QuranTextHelper.cleanedAyahText(ayah.indopakText, surahNumber: surahNumber, ayahNumber: ayah.number, isTajweed: false)
+            return QuranTextHelper.cleanedAyahText(
+                ayah.indopakText,
+                surahNumber: surahNumber,
+                ayahNumber: ayah.number,
+                isTajweed: false,
+                scriptStyle: scriptStyle
+            )
         }
         if isTajweedActive {
-            return QuranTextHelper.cleanedAyahText(ayah.tajweedText, surahNumber: surahNumber, ayahNumber: ayah.number, isTajweed: true)
+            return QuranTextHelper.cleanedAyahText(
+                ayah.tajweedText,
+                surahNumber: surahNumber,
+                ayahNumber: ayah.number,
+                isTajweed: true,
+                scriptStyle: scriptStyle
+            )
         }
-        return QuranTextHelper.cleanedAyahText(ayah.uthmaniText, surahNumber: surahNumber, ayahNumber: ayah.number, isTajweed: false)
+        return QuranTextHelper.cleanedAyahText(
+            ayah.uthmaniText,
+            surahNumber: surahNumber,
+            ayahNumber: ayah.number,
+            isTajweed: false,
+            scriptStyle: scriptStyle
+        )
     }
 
     // MARK: - Auto-Resume ("Last Read")

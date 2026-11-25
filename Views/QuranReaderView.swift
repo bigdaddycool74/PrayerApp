@@ -347,6 +347,35 @@ struct SmoothMushafScrollView: UIViewRepresentable {
     }
 }
 
+// MARK: - In-Memory Mushaf Render Cache (Instant Script Switching Without UI Freeze)
+
+private final class MushafRenderCache {
+    static let shared = MushafRenderCache()
+    private let lock = NSLock()
+    private var entries: [String: (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)])] = [:]
+    private var order: [String] = []
+    private let maxEntries = 8
+
+    func get(_ key: String) -> (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)])? {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries[key]
+    }
+
+    func set(_ key: String, value: (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)])) {
+        lock.lock()
+        defer { lock.unlock() }
+        if entries[key] == nil {
+            order.append(key)
+        }
+        entries[key] = value
+        while order.count > maxEntries {
+            let oldest = order.removeFirst()
+            entries.removeValue(forKey: oldest)
+        }
+    }
+}
+
 // MARK: - Full-Screen Quran Reader View (Mushaf Lines + Verse Cards + 120fps Auto-Scroll)
 
 struct QuranReaderView: View {
@@ -361,7 +390,7 @@ struct QuranReaderView: View {
     @State private var initialScrollFraction: Double
     @State private var jumpTargetAyah: Int?
 
-    // Cached Mushaf text (rebuilt ONLY when surah / script / fontSize / translation / theme changes!)
+    // Cached Mushaf text (built off-main-thread & cached across script switches!)
     @State private var cachedMushafText: NSAttributedString = NSAttributedString()
     @State private var cachedAyahOffsets: [(ayah: Int, location: Int)] = []
     @State private var mushafRenderVersion: Int = 0
@@ -376,8 +405,10 @@ struct QuranReaderView: View {
     @State private var isShowingBookmarksSheet: Bool = false
     @State private var isShowingMoreSettingsSheet: Bool = false
     @State private var isShowingNowPlayingSheet: Bool = false
-    @State private var isShowingPacePicker: Bool = false
+    @State private var isShowingPaceSheet: Bool = false
     @State private var isShowingSurahJumpSheet: Bool = false
+    @State private var isShowingJuzJumpSheet: Bool = false
+    @State private var surahJumpSearch: String = ""
     @State private var bookmarkNoteDraft: String = ""
     @State private var isShowingAddBookmarkAlert: Bool = false
 
@@ -403,12 +434,12 @@ struct QuranReaderView: View {
     /// Cache key that triggers a single rebuild of the Mushaf NSAttributedString when visual inputs change.
     private var mushafCacheKey: String {
         let isDark = themeManager.isDark(systemScheme: systemScheme)
-        return "\(currentSurahNumber)-\(quranManager.scriptStyle.rawValue)-\(quranManager.isTajweedActive)-\(Int(quranManager.fontSize))-\(quranManager.showTranslation)-\(quranManager.showHizbInfo)-\(isDark)-\(themeManager.accentTheme.rawValue)"
+        return "\(currentSurahNumber)-\(quranManager.scriptStyle.rawValue)-\(quranManager.isTajweedActive)-\(Int(quranManager.fontSize))-\(quranManager.showTranslation)-\(isDark)-\(themeManager.accentTheme.rawValue)"
     }
 
-    /// Maps `minutesPerJuz` (10...90) into smooth scroll speed in points/sec.
+    /// Maps `minutesPerJuz` (5...120) into smooth scroll speed in points/sec.
     private var autoScrollPointsPerSecond: CGFloat {
-        let pace = max(10.0, min(90.0, quranManager.minutesPerJuz))
+        let pace = max(5.0, min(120.0, quranManager.minutesPerJuz))
         let fontScale = max(0.65, quranManager.fontSize / 32.0)
         return CGFloat((30.0 / pace) * 26.0 * fontScale)
     }
@@ -597,13 +628,15 @@ struct QuranReaderView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .confirmationDialog("Auto-Scroll Pace", isPresented: $isShowingPacePicker, titleVisibility: .visible) {
-            ForEach([15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0], id: \.self) { pace in
-                Button("\(Int(pace)) min/juz") {
-                    quranManager.minutesPerJuz = pace
-                }
-            }
-            Button("Cancel", role: .cancel) {}
+        .sheet(isPresented: $isShowingJuzJumpSheet) {
+            juzQuickJumpSheet
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $isShowingPaceSheet) {
+            customScrollPaceSheet
+                .presentationDetents([.height(320)])
+                .presentationDragIndicator(.visible)
         }
         .alert("Add Bookmark", isPresented: $isShowingAddBookmarkAlert) {
             TextField("Optional label (e.g., Morning Wird)", text: $bookmarkNoteDraft)
@@ -625,48 +658,61 @@ struct QuranReaderView: View {
         UIApplication.shared.isIdleTimerDisabled = quranManager.disableStandbyWhileReading || isAutoScrollMode
     }
 
-    // MARK: - Cached Mushaf Attributed String Builder (Runs ONCE per setting/surah change!)
+    // MARK: - Off-Main-Thread Cached Mushaf Builder (Instant Script Switching!)
 
     private func rebuildCachedMushafText() async {
         guard let surah else { return }
+        let key = mushafCacheKey
+
+        // Instant hit from in-memory LRU cache (< 1ms!)
+        if let hit = MushafRenderCache.shared.get(key) {
+            cachedMushafText = hit.attributed
+            cachedAyahOffsets = hit.offsets
+            mushafRenderVersion += 1
+            isBuildingSurahText = false
+            return
+        }
+
         let isDark = themeManager.isDark(systemScheme: systemScheme)
         let style = quranManager.scriptStyle
         let isTajweed = quranManager.isTajweedActive
         let fontSize = quranManager.fontSize
         let showTrans = quranManager.showTranslation
-        let showHizb = quranManager.showHizbInfo
         let accentUIColor = UIColor(themeManager.accentColor)
+        let screenScale = UIScreen.main.scale
 
-        if cachedMushafText.length == 0 {
-            isBuildingSurahText = true
-        }
+        isBuildingSurahText = true
 
-        let built = buildMushafAttributedText(
-            surah: surah,
-            style: style,
-            isTajweed: isTajweed,
-            fontSize: fontSize,
-            showTranslation: showTrans,
-            showHizbInfo: showHizb,
-            isDark: isDark,
-            accentUIColor: accentUIColor
-        )
+        let built = await Task.detached(priority: .userInitiated) {
+            Self.buildMushafAttributedText(
+                surah: surah,
+                style: style,
+                isTajweed: isTajweed,
+                fontSize: fontSize,
+                showTranslation: showTrans,
+                isDark: isDark,
+                accentUIColor: accentUIColor,
+                screenScale: screenScale
+            )
+        }.value
 
+        guard !Task.isCancelled else { return }
+        MushafRenderCache.shared.set(key, value: built)
         cachedMushafText = built.attributed
         cachedAyahOffsets = built.offsets
         mushafRenderVersion += 1
         isBuildingSurahText = false
     }
 
-    private func buildMushafAttributedText(
+    nonisolated private static func buildMushafAttributedText(
         surah: QuranSurah,
         style: QuranScriptStyle,
         isTajweed: Bool,
         fontSize: Double,
         showTranslation: Bool,
-        showHizbInfo: Bool,
         isDark: Bool,
-        accentUIColor: UIColor
+        accentUIColor: UIColor,
+        screenScale: CGFloat
     ) -> (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)]) {
         let result = NSMutableAttributedString()
         var offsets: [(ayah: Int, location: Int)] = []
@@ -675,7 +721,6 @@ struct QuranReaderView: View {
         let arabicFont = style.uiFont(size: CGFloat(fontSize))
         let headerFont = style.uiFont(size: CGFloat(fontSize + 8))
         let translationFont = UIFont.systemFont(ofSize: CGFloat(max(14, fontSize * 0.48)), weight: .regular)
-        let badgeFont = UIFont.systemFont(ofSize: 12, weight: .semibold)
 
         let baseColor: UIColor = isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
         let mutedColor: UIColor = isDark ? UIColor.white.withAlphaComponent(0.62) : UIColor.black.withAlphaComponent(0.55)
@@ -717,9 +762,9 @@ struct QuranReaderView: View {
             )
         }
 
-        // Flowing Mushaf RTL Paragraph Style
+        // Natural RTL .right alignment eliminates stretched gaps after ayah circles!
         let bodyPara = NSMutableParagraphStyle()
-        bodyPara.alignment = showTranslation ? .right : .justified
+        bodyPara.alignment = .right
         bodyPara.baseWritingDirection = .rightToLeft
         bodyPara.lineSpacing = CGFloat(max(14, fontSize * 0.52))
         bodyPara.paragraphSpacing = showTranslation ? 8 : 4
@@ -730,43 +775,34 @@ struct QuranReaderView: View {
         transPara.lineSpacing = 4
         transPara.paragraphSpacing = 18
 
-        var lastHizbQuarter = -1
-
         for ayah in surah.ayahs {
             offsets.append((ayah: ayah.number, location: result.length))
 
-            if showHizbInfo && (ayah.hizbQuarter != lastHizbQuarter || ayah.isSajda) {
-                var tags: [String] = []
-                if ayah.hizbQuarter != lastHizbQuarter && lastHizbQuarter != -1 {
-                    let hizb = ((ayah.hizbQuarter - 1) / 4) + 1
-                    tags.append("۞ Hizb \(hizb)")
-                }
-                if ayah.isSajda {
-                    tags.append("۩ Sajda")
-                }
-                if !tags.isEmpty {
-                    let tagStr = "  [\(tags.joined(separator: " • "))]  "
-                    result.append(
-                        NSAttributedString(
-                            string: tagStr,
-                            attributes: [
-                                .font: badgeFont,
-                                .foregroundColor: accentUIColor,
-                                .paragraphStyle: bodyPara
-                            ]
-                        )
-                    )
-                }
-            }
-            lastHizbQuarter = ayah.hizbQuarter
-
             let rawText: String
             if style.usesIndoPakText {
-                rawText = QuranTextHelper.cleanedAyahText(ayah.indopakText, surahNumber: surah.number, ayahNumber: ayah.number, isTajweed: false)
+                rawText = QuranTextHelper.cleanedAyahText(
+                    ayah.indopakText,
+                    surahNumber: surah.number,
+                    ayahNumber: ayah.number,
+                    isTajweed: false,
+                    scriptStyle: style
+                )
             } else if isTajweed {
-                rawText = QuranTextHelper.cleanedAyahText(ayah.tajweedText, surahNumber: surah.number, ayahNumber: ayah.number, isTajweed: true)
+                rawText = QuranTextHelper.cleanedAyahText(
+                    ayah.tajweedText,
+                    surahNumber: surah.number,
+                    ayahNumber: ayah.number,
+                    isTajweed: true,
+                    scriptStyle: style
+                )
             } else {
-                rawText = QuranTextHelper.cleanedAyahText(ayah.uthmaniText, surahNumber: surah.number, ayahNumber: ayah.number, isTajweed: false)
+                rawText = QuranTextHelper.cleanedAyahText(
+                    ayah.uthmaniText,
+                    surahNumber: surah.number,
+                    ayahNumber: ayah.number,
+                    isTajweed: false,
+                    scriptStyle: style
+                )
             }
 
             if isTajweed {
@@ -791,12 +827,13 @@ struct QuranReaderView: View {
                 )
             }
 
-            // Crisp Vector Circle Ayah Number Badge (Numeral Centered Inside Circle Across All 4 Fonts!)
+            // Crisp Vector Circle Ayah Number Badge (Centered Numeral Across All 4 Fonts)
             let badge = QuranTextHelper.ayahCircleAttachment(
                 ayahNumber: ayah.number,
                 arabicFont: arabicFont,
                 strokeColor: circleStrokeColor,
-                textColor: baseColor
+                textColor: baseColor,
+                screenScale: screenScale
             )
             let mutableBadge = NSMutableAttributedString(attributedString: badge)
             mutableBadge.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: 0, length: mutableBadge.length))
@@ -820,7 +857,7 @@ struct QuranReaderView: View {
         return (result, offsets)
     }
 
-    // MARK: - Top Surah / Juz / Page Header
+    // MARK: - Top Surah / Juz / Page Header (Separate Juz vs Surah Pickers + Clean Hizb Info)
 
     private func readerNavigationHeader(
         isDark: Bool,
@@ -830,6 +867,9 @@ struct QuranReaderView: View {
     ) -> some View {
         let juzNum = currentAyahModel?.juz ?? surah?.firstJuz ?? 1
         let pageNum = currentAyahModel?.page ?? surah?.firstPage ?? 1
+        let hizbQuarter = currentAyahModel?.hizbQuarter ?? 1
+        let hizbNum = ((hizbQuarter - 1) / 4) + 1
+        let isSajda = currentAyahModel?.isSajda ?? false
 
         return HStack(spacing: 10) {
             Button {
@@ -839,16 +879,18 @@ struct QuranReaderView: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(primaryText)
                     .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
             }
 
+            // Juz Picker Button (Opens dedicated Jump to Juz sheet!)
             Button {
-                isShowingSurahJumpSheet = true
+                isShowingJuzJumpSheet = true
             } label: {
                 Text(QuranTextHelper.juzArabicTitle(for: juzNum))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(primaryText)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 6)
                     .background(primaryText.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -859,14 +901,22 @@ struct QuranReaderView: View {
 
             Spacer()
 
-            if quranManager.showPageNumbers {
-                Text(QuranTextHelper.arabicNumerals(pageNum))
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(secondaryText)
+            VStack(spacing: 1) {
+                if quranManager.showPageNumbers {
+                    Text(QuranTextHelper.arabicNumerals(pageNum))
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(secondaryText)
+                }
+                if quranManager.showHizbInfo {
+                    Text(isSajda ? "Hizb \(hizbNum) • ۩ Sajda" : "Hizb \(hizbNum)")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(isSajda ? .orange : secondaryText.opacity(0.85))
+                }
             }
 
             Spacer()
 
+            // Surah Picker Button (Opens Jump to Surah sheet!)
             Button {
                 isShowingSurahJumpSheet = true
             } label: {
@@ -874,7 +924,7 @@ struct QuranReaderView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(primaryText)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 6)
                     .background(primaryText.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1270,57 +1320,60 @@ struct QuranReaderView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Floating Auto-Scroll Speed Control Pill (Screen 2)
+    // MARK: - Floating Auto-Scroll Speed Control Pill (1-by-1 Fine Control + Large Hit Targets)
 
     private func autoScrollControlPill(accent: Color) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Button {
                 isAutoScrollPaused.toggle()
             } label: {
                 Image(systemName: isAutoScrollPaused ? "play.fill" : "pause.fill")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(Color.white.opacity(0.12), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.14), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
 
-            HStack(spacing: 0) {
-                Button {
-                    quranManager.minutesPerJuz = min(90, quranManager.minutesPerJuz + 5)
-                } label: {
-                    Image(systemName: "minus")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 36)
-                }
-                .buttonStyle(.plain)
-
-                Rectangle()
-                    .fill(Color.white.opacity(0.18))
-                    .frame(width: 1, height: 20)
-
-                Button {
-                    quranManager.minutesPerJuz = max(10, quranManager.minutesPerJuz - 5)
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 36)
-                }
-                .buttonStyle(.plain)
-            }
-            .background(Color.white.opacity(0.10), in: Capsule())
-
+            // Slower (-) Button — full 44x44 tap target, steps by 1
             Button {
-                isShowingPacePicker = true
+                quranManager.minutesPerJuz = min(120, round(quranManager.minutesPerJuz) + 1)
             } label: {
-                Text("\(Int(quranManager.minutesPerJuz)) min/juz")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                Image(systemName: "minus")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.12), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.impact(weight: .light), trigger: quranManager.minutesPerJuz)
+
+            // Current Pace Pill (Tap for 1-by-1 custom picker & slider)
+            Button {
+                isShowingPaceSheet = true
+            } label: {
+                Text("\(Int(round(quranManager.minutesPerJuz))) min/juz")
+                    .font(.subheadline.weight(.bold).monospacedDigit())
                     .foregroundStyle(accent)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                    .frame(height: 44)
                     .background(Color.white.opacity(0.10), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+
+            // Faster (+) Button — full 44x44 tap target, steps by 1
+            Button {
+                quranManager.minutesPerJuz = max(5, round(quranManager.minutesPerJuz) - 1)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.12), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
 
@@ -1333,14 +1386,15 @@ struct QuranReaderView: View {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Color.white.opacity(0.12), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.14), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color(white: 0.10).opacity(0.94), in: Capsule())
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(white: 0.10).opacity(0.95), in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
         .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
     }
@@ -1581,29 +1635,121 @@ struct QuranReaderView: View {
         let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
         let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
         let accent = themeManager.accentColor
+        let query = surahJumpSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let list = query.isEmpty ? quranManager.surahs : quranManager.surahs.filter {
+            $0.englishName.lowercased().contains(query) ||
+            $0.arabicName.contains(query) ||
+            String($0.number) == query
+        }
+
+        return NavigationStack {
+            ZStack {
+                bg.ignoresSafeArea()
+                VStack(spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.caption)
+                            .foregroundStyle(secondaryText)
+                        TextField("Search surah...", text: $surahJumpSearch)
+                            .font(.subheadline)
+                            .foregroundStyle(primaryText)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
+                    ScrollView {
+                        LazyVStack(spacing: 6) {
+                            ForEach(list) { s in
+                                let isCurrent = s.number == currentSurahNumber
+                                Button {
+                                    surahJumpSearch = ""
+                                    isShowingSurahJumpSheet = false
+                                    switchToSurah(s.number, startAyah: 1, keepAutoScroll: false)
+                                } label: {
+                                    HStack {
+                                        Text("\(s.number).")
+                                            .font(.caption.weight(.bold).monospacedDigit())
+                                            .foregroundStyle(isCurrent ? accent : secondaryText)
+                                            .frame(width: 30, alignment: .leading)
+                                        Text(s.englishName)
+                                            .font(.subheadline.weight(isCurrent ? .bold : .medium))
+                                            .foregroundStyle(isCurrent ? accent : primaryText)
+                                        Spacer()
+                                        Text(s.arabicName)
+                                            .font(.subheadline)
+                                            .foregroundStyle(primaryText)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .background(
+                                        isCurrent ? accent.opacity(0.14) : card,
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
+                    }
+                }
+            }
+            .navigationTitle("Jump to Surah")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close") { isShowingSurahJumpSheet = false }
+                }
+            }
+        }
+    }
+
+    private var juzQuickJumpSheet: some View {
+        let bg = themeManager.backgroundColor(systemScheme: systemScheme)
+        let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
+        let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
+        let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
+        let accent = themeManager.accentColor
+        let activeJuz = currentAyahModel?.juz ?? surah?.firstJuz ?? 1
 
         return NavigationStack {
             ZStack {
                 bg.ignoresSafeArea()
                 ScrollView {
                     LazyVStack(spacing: 6) {
-                        ForEach(quranManager.surahs) { s in
-                            let isCurrent = s.number == currentSurahNumber
+                        ForEach(quranManager.juzEntries) { entry in
+                            let isCurrent = entry.juzNumber == activeJuz
                             Button {
-                                isShowingSurahJumpSheet = false
-                                switchToSurah(s.number, startAyah: 1, keepAutoScroll: false)
+                                isShowingJuzJumpSheet = false
+                                switchToSurah(
+                                    entry.startSurahNumber,
+                                    startAyah: entry.startAyahNumber,
+                                    keepAutoScroll: false
+                                )
                             } label: {
-                                HStack {
-                                    Text("\(s.number).")
+                                HStack(spacing: 12) {
+                                    Text("\(entry.juzNumber)")
                                         .font(.caption.weight(.bold).monospacedDigit())
-                                        .foregroundStyle(isCurrent ? accent : secondaryText)
-                                        .frame(width: 30, alignment: .leading)
-                                    Text(s.englishName)
-                                        .font(.subheadline.weight(isCurrent ? .bold : .medium))
-                                        .foregroundStyle(isCurrent ? accent : primaryText)
+                                        .foregroundStyle(isCurrent ? .black : accent)
+                                        .frame(width: 30, height: 30)
+                                        .background(isCurrent ? accent : accent.opacity(0.14), in: Circle())
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Juz \(entry.juzNumber)")
+                                            .font(.subheadline.weight(isCurrent ? .bold : .semibold))
+                                            .foregroundStyle(isCurrent ? accent : primaryText)
+                                        Text("\(entry.startSurahEnglish) \(entry.startSurahNumber):\(entry.startAyahNumber) • Page \(entry.startPage)")
+                                            .font(.caption2)
+                                            .foregroundStyle(secondaryText)
+                                    }
+
                                     Spacer()
-                                    Text(s.arabicName)
-                                        .font(.subheadline)
+
+                                    Text(QuranTextHelper.juzArabicTitle(for: entry.juzNumber))
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(primaryText)
                                 }
                                 .padding(.horizontal, 14)
@@ -1619,11 +1765,77 @@ struct QuranReaderView: View {
                     .padding(16)
                 }
             }
-            .navigationTitle("Jump to Surah")
+            .navigationTitle("Jump to Juz")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close") { isShowingSurahJumpSheet = false }
+                    Button("Close") { isShowingJuzJumpSheet = false }
+                }
+            }
+        }
+    }
+
+    private var customScrollPaceSheet: some View {
+        let bg = themeManager.backgroundColor(systemScheme: systemScheme)
+        let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
+        let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
+        let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
+        let accent = themeManager.accentColor
+
+        return NavigationStack {
+            ZStack {
+                bg.ignoresSafeArea()
+                VStack(spacing: 18) {
+                    VStack(spacing: 4) {
+                        Text("\(Int(round(quranManager.minutesPerJuz))) min/juz")
+                            .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(accent)
+                        Text("Lower minutes = faster scrolling • Higher = slower")
+                            .font(.caption)
+                            .foregroundStyle(secondaryText)
+                    }
+
+                    // Smooth 1-by-1 Slider (5...120)
+                    Slider(value: $quranManager.minutesPerJuz, in: 5...120, step: 1)
+                        .tint(accent)
+                        .padding(.horizontal, 8)
+
+                    // Direct 1-by-1 Fine Stepper Buttons
+                    HStack(spacing: 16) {
+                        Button {
+                            quranManager.minutesPerJuz = min(120, round(quranManager.minutesPerJuz) + 1)
+                        } label: {
+                            Label("Slower (+1m)", systemImage: "minus.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(primaryText)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            quranManager.minutesPerJuz = max(5, round(quranManager.minutesPerJuz) - 1)
+                        } label: {
+                            Label("Faster (-1m)", systemImage: "plus.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.black)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Spacer()
+                }
+                .padding(20)
+            }
+            .navigationTitle("Auto-Scroll Speed")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { isShowingPaceSheet = false }
                 }
             }
         }
