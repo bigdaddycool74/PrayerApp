@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import SwiftUI
 import Adhan
 #if canImport(WidgetKit)
@@ -14,24 +15,86 @@ struct SharedPrayerSnapshot: Codable, Equatable {
     var useHanafiAsr: Bool = false
     var appearanceModeRawValue: String = "Night Mode"
     var accentThemeRawValue: String = "Emerald"
+    var updatedAt: Date = Date(timeIntervalSince1970: 0)
+
+    enum CodingKeys: String, CodingKey {
+        case latitude
+        case longitude
+        case cityName
+        case authorityRawValue
+        case useHanafiAsr
+        case appearanceModeRawValue
+        case accentThemeRawValue
+        case updatedAt
+    }
+
+    init(
+        latitude: Double = 45.5017,
+        longitude: Double = -73.5673,
+        cityName: String = "Montreal, QC",
+        authorityRawValue: String = "ISNA (North America)",
+        useHanafiAsr: Bool = false,
+        appearanceModeRawValue: String = "Night Mode",
+        accentThemeRawValue: String = "Emerald",
+        updatedAt: Date = Date(timeIntervalSince1970: 0)
+    ) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.cityName = cityName
+        self.authorityRawValue = authorityRawValue
+        self.useHanafiAsr = useHanafiAsr
+        self.appearanceModeRawValue = appearanceModeRawValue
+        self.accentThemeRawValue = accentThemeRawValue
+        self.updatedAt = updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        latitude = try container.decodeIfPresent(Double.self, forKey: .latitude) ?? 45.5017
+        longitude = try container.decodeIfPresent(Double.self, forKey: .longitude) ?? -73.5673
+        cityName = try container.decodeIfPresent(String.self, forKey: .cityName) ?? "Montreal, QC"
+        authorityRawValue = try container.decodeIfPresent(String.self, forKey: .authorityRawValue) ?? "ISNA (North America)"
+        useHanafiAsr = try container.decodeIfPresent(Bool.self, forKey: .useHanafiAsr) ?? false
+        appearanceModeRawValue = try container.decodeIfPresent(String.self, forKey: .appearanceModeRawValue) ?? "Night Mode"
+        accentThemeRawValue = try container.decodeIfPresent(String.self, forKey: .accentThemeRawValue) ?? "Emerald"
+        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 1)
+    }
+
+    /// Compares all user-facing settings ignoring `updatedAt`.
+    func hasSameContent(as other: SharedPrayerSnapshot) -> Bool {
+        latitude == other.latitude &&
+        longitude == other.longitude &&
+        cityName == other.cityName &&
+        authorityRawValue == other.authorityRawValue &&
+        useHanafiAsr == other.useHanafiAsr &&
+        appearanceModeRawValue == other.appearanceModeRawValue &&
+        accentThemeRawValue == other.accentThemeRawValue
+    }
 }
 
-/// Resolves the active App Group container dynamically so data sharing works across
-/// standard Xcode builds and sideloaded builds (AltStore, SideStore, Feather, Sideloadly).
+/// Resolves active App Group identifiers so data sharing works across FlareStore, Feather,
+/// AltStore, SideStore, Sideloadly, and standard Xcode builds.
 enum SharedAppGroup {
-    static let defaultGroupID = "group.com.bigdaddycool74.PrayerApp"
+    /// Pre-provisioned App Group identifier from the user's signing certificate.
+    static let primaryGroupID = "group.07ebc045030d1934.1"
+    /// Legacy App Group fallback identifier.
+    static let legacyGroupID = "group.com.bigdaddycool74.PrayerApp"
 
-    private static var candidateGroupIDs: [String] {
-        var ids: [String] = []
+    static var candidateGroupIDs: [String] {
+        var ids: [String] = [primaryGroupID, legacyGroupID]
 
         if let altGroups = Bundle.main.infoDictionary?["ALTAppGroups"] as? [String] {
-            ids.append(contentsOf: altGroups)
+            for group in altGroups where !ids.contains(group) {
+                ids.append(group)
+            }
         }
 
         if let bundleID = Bundle.main.bundleIdentifier, !bundleID.isEmpty {
             let baseID: String
-            if bundleID.hasSuffix(".PrayerWidgets") {
-                baseID = String(bundleID.dropLast(".PrayerWidgets".count))
+            if let range = bundleID.range(of: ".widget", options: [.backwards, .caseInsensitive]) {
+                baseID = String(bundleID[..<range.lowerBound])
+            } else if let range = bundleID.range(of: ".PrayerWidgets", options: [.backwards, .caseInsensitive]) {
+                baseID = String(bundleID[..<range.lowerBound])
             } else {
                 baseID = bundleID
             }
@@ -41,53 +104,162 @@ enum SharedAppGroup {
             }
         }
 
-        if !ids.contains(defaultGroupID) {
-            ids.append(defaultGroupID)
-        }
-
         return ids
-    }
-
-    static var defaults: UserDefaults {
-        for groupID in candidateGroupIDs {
-            if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) != nil,
-               let suite = UserDefaults(suiteName: groupID) {
-                return suite
-            }
-        }
-        return .standard
     }
 }
 
-/// Read/write store for syncing settings and location between the app and widgets.
+/// Resilient 4-channel store for syncing settings and location between the app and widgets:
+/// 1. App Group Container JSON File (`group.07ebc045030d1934.1/prayer_widget_state.json`)
+/// 2. App Group UserDefaults (`UserDefaults(suiteName: "group.07ebc045030d1934.1")` + dynamic fallbacks)
+/// 3. iCloud Key-Value Store (`NSUbiquitousKeyValueStore.default`)
+/// 4. Shared Keychain (`kSecClassGenericPassword`)
 enum SharedPrayerStore {
     private static let snapshotKey = "shared_prayer_snapshot_v1"
+    private static let sharedContainerFileName = "prayer_widget_state.json"
+    private static let ubiquitousKVStoreKey = "prayerapp.widget.sharedSnapshot.v1.json"
+    private static let keychainService = "com.bigdaddycool74.prayerapp.shared.widget.v1"
+    private static let keychainAccount = "prayerSnapshotPayload"
 
     static func load() -> SharedPrayerSnapshot {
-        guard let data = SharedAppGroup.defaults.data(forKey: snapshotKey),
-              let decoded = try? JSONDecoder().decode(SharedPrayerSnapshot.self, from: data) else {
-            return SharedPrayerSnapshot()
+        var candidates: [SharedPrayerSnapshot] = []
+
+        // Channel 1: App Group Shared Container JSON File
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
+                let fileURL = containerURL.appendingPathComponent(sharedContainerFileName)
+                if let data = try? Data(contentsOf: fileURL),
+                   let decoded = try? JSONDecoder().decode(SharedPrayerSnapshot.self, from: data) {
+                    candidates.append(decoded)
+                }
+            }
         }
-        return decoded
+
+        // Channel 2: App Group UserDefaults + standard fallback
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let suite = UserDefaults(suiteName: groupID),
+               let data = suite.data(forKey: snapshotKey),
+               let decoded = try? JSONDecoder().decode(SharedPrayerSnapshot.self, from: data) {
+                candidates.append(decoded)
+            }
+        }
+        if let standardData = UserDefaults.standard.data(forKey: snapshotKey),
+           let decoded = try? JSONDecoder().decode(SharedPrayerSnapshot.self, from: standardData) {
+            candidates.append(decoded)
+        }
+
+        // Channel 3: NSUbiquitousKeyValueStore.default
+        let kvStore = NSUbiquitousKeyValueStore.default
+        _ = kvStore.synchronize()
+        if let kvData = kvStore.data(forKey: ubiquitousKVStoreKey),
+           let decoded = try? JSONDecoder().decode(SharedPrayerSnapshot.self, from: kvData) {
+            candidates.append(decoded)
+        } else if let kvString = kvStore.string(forKey: "\(ubiquitousKVStoreKey).str"),
+                  let kvData = kvString.data(using: .utf8),
+                  let decoded = try? JSONDecoder().decode(SharedPrayerSnapshot.self, from: kvData) {
+            candidates.append(decoded)
+        }
+
+        // Channel 4: Shared Keychain fallback
+        if let keychainData = readFromSharedKeychain(),
+           let decoded = try? JSONDecoder().decode(SharedPrayerSnapshot.self, from: keychainData) {
+            candidates.append(decoded)
+        }
+
+        if let latest = candidates.max(by: { $0.updatedAt < $1.updatedAt }) {
+            return latest
+        }
+
+        return SharedPrayerSnapshot()
     }
 
     static func save(_ snapshot: SharedPrayerSnapshot, reloadWidgets: Bool = true) {
-        if let encoded = try? JSONEncoder().encode(snapshot) {
-            SharedAppGroup.defaults.set(encoded, forKey: snapshotKey)
+        var stamped = snapshot
+        if stamped.updatedAt.timeIntervalSince1970 <= 0 {
+            stamped.updatedAt = Date()
         }
+        guard let encoded = try? JSONEncoder().encode(stamped) else { return }
+
+        // Channel 1: App Group Shared Container JSON File
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
+                let fileURL = containerURL.appendingPathComponent(sharedContainerFileName)
+                try? encoded.write(to: fileURL, options: [.atomic])
+            }
+        }
+
+        // Channel 2: App Group UserDefaults + standard fallback
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let suite = UserDefaults(suiteName: groupID) {
+                suite.set(encoded, forKey: snapshotKey)
+                suite.synchronize()
+            }
+        }
+        UserDefaults.standard.set(encoded, forKey: snapshotKey)
+        UserDefaults.standard.synchronize()
+
+        // Channel 3: NSUbiquitousKeyValueStore.default
+        let kvStore = NSUbiquitousKeyValueStore.default
+        kvStore.set(encoded, forKey: ubiquitousKVStoreKey)
+        if let jsonString = String(data: encoded, encoding: .utf8) {
+            kvStore.set(jsonString, forKey: "\(ubiquitousKVStoreKey).str")
+        }
+        _ = kvStore.synchronize()
+
+        // Channel 4: Shared Keychain
+        writeToSharedKeychain(encoded)
+
         if reloadWidgets {
             #if canImport(WidgetKit)
+            WidgetCenter.shared.reloadTimelines(ofKind: "PrayerTimesWidget")
             WidgetCenter.shared.reloadAllTimelines()
             #endif
         }
     }
 
     static func update(_ mutate: (inout SharedPrayerSnapshot) -> Void, reloadWidgets: Bool = true) {
-        var snapshot = load()
-        let original = snapshot
+        let original = load()
+        var snapshot = original
         mutate(&snapshot)
-        guard snapshot != original else { return }
+        guard !snapshot.hasSameContent(as: original) else { return }
+        snapshot.updatedAt = Date()
         save(snapshot, reloadWidgets: reloadWidgets)
+    }
+
+    // MARK: - Keychain Helpers
+
+    private static func writeToSharedKeychain(_ data: Data) {
+        let baseQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        let attributesToUpdate: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+        ]
+        let status = SecItemUpdate(baseQuery as CFDictionary, attributesToUpdate as CFDictionary)
+        if status == errSecItemNotFound {
+            var addQuery = baseQuery
+            addQuery[kSecValueData as String] = data
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            _ = SecItemAdd(addQuery as CFDictionary, nil)
+        }
+    }
+
+    private static func readFromSharedKeychain() -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else {
+            return nil
+        }
+        return data
     }
 }
 

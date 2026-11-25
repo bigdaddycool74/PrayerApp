@@ -26,9 +26,7 @@ jobs:
           echo "app_version=${APP_VERSION}" >> $GITHUB_OUTPUT
           echo "Setting version to ${APP_VERSION} (Build ${BUILD_NUM})"
 
-          sed -i '' "s/CFBundleShortVersionString: \"[0-9.]*\"/CFBundleShortVersionString: \"${APP_VERSION}\"/g" project.yml
           sed -i '' "s/MARKETING_VERSION: \"[0-9.]*\"/MARKETING_VERSION: \"${APP_VERSION}\"/g" project.yml
-          sed -i '' "s/CFBundleVersion: \"[0-9]*\"/CFBundleVersion: \"${BUILD_NUM}\"/g" project.yml
           sed -i '' "s/CURRENT_PROJECT_VERSION: \"[0-9]*\"/CURRENT_PROJECT_VERSION: \"${BUILD_NUM}\"/g" project.yml
 
       - name: Convert All 5 Curated Athan Audio Tracks to 29s 16-bit Linear PCM CAF
@@ -51,6 +49,10 @@ jobs:
             brew install xcodegen
           fi
           xcodegen generate
+          test -d PrayerAndQibla.xcodeproj
+          grep -n "CODE_SIGN_ENTITLEMENTS" PrayerAndQibla.xcodeproj/project.pbxproj
+          cat PrayerAndQibla.entitlements
+          cat PrayerWidgets/PrayerWidgets.entitlements
 
       - name: Resolve Swift Package Dependencies
         run: |
@@ -58,27 +60,58 @@ jobs:
             -project PrayerAndQibla.xcodeproj \
             -scheme PrayerAndQibla
 
-      - name: Build Unsigned iOS Archive
+      - name: Build Unsigned iOS App & Widget Extension
         run: |
           xcodebuild clean build \
             -project PrayerAndQibla.xcodeproj \
             -scheme PrayerAndQibla \
+            -destination "generic/platform=iOS" \
             -configuration Release \
-            -sdk iphoneos \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             AD_HOC_CODE_SIGNING_ALLOWED=YES
 
-      - name: Package Payload into Clean Unsigned PrayerApp.ipa
+      - name: Package PrayerAndQibla.app & PrayerWidgets.appex with Embedded Entitlements
         run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/PrayerAndQibla.app"
+          if [ ! -d "${APP_PATH}" ]; then
+            APP_PATH=$(find build ~/Library/Developer/Xcode/DerivedData -name "PrayerAndQibla.app" -path "*/Release-iphoneos/*" -type d | head -n 1)
+          fi
+          if [ -z "${APP_PATH}" ] || [ ! -d "${APP_PATH}" ]; then
+            echo "Error: Could not locate compiled PrayerAndQibla.app"
+            exit 1
+          fi
+
+          WIDGET_PATH="build/Build/Products/Release-iphoneos/PrayerWidgets.appex"
+          if [ ! -d "${WIDGET_PATH}" ]; then
+            WIDGET_PATH=$(find build ~/Library/Developer/Xcode/DerivedData -name "PrayerWidgets.appex" -path "*/Release-iphoneos/*" -type d | head -n 1)
+          fi
+          if [ -z "${WIDGET_PATH}" ] || [ ! -d "${WIDGET_PATH}" ]; then
+            echo "Error: Could not locate compiled PrayerWidgets.appex"
+            exit 1
+          fi
+
           rm -rf Payload PrayerApp.ipa
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/PrayerAndQibla.app Payload/PrayerAndQibla.app
+          cp -R "${APP_PATH}" Payload/PrayerAndQibla.app
 
-          # Ensure no hidden dotfiles (.git, .DS_Store, etc.) exist inside the .app bundle
+          mkdir -p Payload/PrayerAndQibla.app/PlugIns
+          rm -rf Payload/PrayerAndQibla.app/PlugIns/PrayerWidgets.appex
+          cp -R "${WIDGET_PATH}" Payload/PrayerAndQibla.app/PlugIns/PrayerWidgets.appex
+
+          # Ensure no hidden dotfiles (.git, .DS_Store, etc.) exist inside the .app bundle before signing
           find Payload/PrayerAndQibla.app -name ".*" -exec rm -rf {} +
+
+          # Ad-hoc sign WidgetKit extension & main app with embedded Mach-O entitlements for FlareStore / Feather
+          codesign --force --sign - --entitlements PrayerWidgets/PrayerWidgets.entitlements Payload/PrayerAndQibla.app/PlugIns/PrayerWidgets.appex
+          echo "Verifying embedded Mach-O entitlements in PrayerWidgets.appex:"
+          codesign -d --entitlements :- Payload/PrayerAndQibla.app/PlugIns/PrayerWidgets.appex
+
+          codesign --force --sign - --entitlements PrayerAndQibla.entitlements Payload/PrayerAndQibla.app
+          echo "Verifying embedded Mach-O entitlements in PrayerAndQibla.app:"
+          codesign -d --entitlements :- Payload/PrayerAndQibla.app
 
           # Verify Info.plist inside the compiled .app bundle
           /usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" Payload/PrayerAndQibla.app/Info.plist
@@ -91,6 +124,7 @@ jobs:
           # Verify embedded WidgetKit extension inside PlugIns/
           WIDGET_PLIST="Payload/PrayerAndQibla.app/PlugIns/PrayerWidgets.appex/Info.plist"
           test -f "${WIDGET_PLIST}"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "${WIDGET_PLIST}"
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${WIDGET_PLIST}"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${WIDGET_PLIST}"
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${WIDGET_PLIST}"
@@ -101,7 +135,8 @@ jobs:
           echo "Contents of Payload/PrayerAndQibla.app/PlugIns:"
           ls -la Payload/PrayerAndQibla.app/PlugIns
 
-          zip -r -y PrayerApp.ipa Payload
+          zip -r9 PrayerApp.ipa Payload
+          ls -lh PrayerApp.ipa
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
@@ -117,7 +152,7 @@ jobs:
           name: Prayer & Qibla v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
           body: |
             ### Prayer & Qibla — v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.build_num }})
-            Unsigned iOS `PrayerApp.ipa` (`com.bigdaddycool74.PrayerApp`) ready for sideloading via FlareStore, AltStore, SideStore, Sideloadly, or Feather.
+            Unsigned iOS `PrayerApp.ipa` (`com.bigdaddycool74.PrayerApp`) with WidgetKit extension and embedded entitlements ready for sideloading via FlareStore, AltStore, SideStore, Sideloadly, or Feather.
           files: PrayerApp.ipa
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
