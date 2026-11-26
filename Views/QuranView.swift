@@ -239,6 +239,7 @@ struct QuranView: View {
             if quranManager.isLoaded {
                 audioManager.registerSurahs(quranManager.surahs)
             }
+            audioManager.refreshDownloadedIndex()
         }
     }
 
@@ -418,18 +419,40 @@ struct QuranView: View {
             }
             .buttonStyle(.plain)
 
-            // Offline Download Button
+            // Offline Download Status & Live Progress Indicator (Matches Offline Downloads screen!)
             if isDownloaded {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 16))
-                    .foregroundStyle(accent)
+                    .font(.system(size: 19))
+                    .foregroundStyle(Color(red: 0.22, green: 0.80, blue: 0.50))
+                    .frame(width: 30, height: 30)
+                    .accessibilityLabel("Downloaded for offline playback")
             } else if let progress = dlProgress {
                 Button {
                     audioManager.cancelDownload(surahNumber: surah.number)
                 } label: {
-                    Text("\(Int(progress * 100))%")
-                        .font(.system(size: 10, weight: .bold).monospacedDigit())
-                        .foregroundStyle(accent)
+                    HStack(spacing: 4) {
+                        ProgressView()
+                            .scaleEffect(0.7)
+                            .tint(accent)
+                        Text("\(Int(progress * 100))%")
+                            .font(.system(size: 11, weight: .bold).monospacedDigit())
+                            .foregroundStyle(accent)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background(accent.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            } else if audioManager.isQueuedForDownload(surahNumber: surah.number) {
+                Button {
+                    audioManager.cancelDownload(surahNumber: surah.number)
+                } label: {
+                    Text("Queued")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(secondaryText)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(primaryText.opacity(0.08), in: Capsule())
                 }
                 .buttonStyle(.plain)
             } else {
@@ -437,8 +460,10 @@ struct QuranView: View {
                     audioManager.downloadSurah(surah.number)
                 } label: {
                     Image(systemName: "arrow.down.circle")
-                        .font(.system(size: 18))
-                        .foregroundStyle(secondaryText.opacity(0.7))
+                        .font(.system(size: 20))
+                        .foregroundStyle(secondaryText.opacity(0.8))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

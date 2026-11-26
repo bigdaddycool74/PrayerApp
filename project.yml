@@ -12,8 +12,8 @@ settings:
     SWIFT_VERSION: "5.9"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "0.0.28"
-    CURRENT_PROJECT_VERSION: "28"
+    MARKETING_VERSION: "0.0.29"
+    CURRENT_PROJECT_VERSION: "29"
     CODE_SIGN_IDENTITY: ""
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGNING_ALLOWED: "NO"
@@ -94,8 +94,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.bigdaddycool74.PrayerApp
         PRODUCT_NAME: PrayerAndQibla
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "0.0.28"
-        CURRENT_PROJECT_VERSION: "28"
+        MARKETING_VERSION: "0.0.29"
+        CURRENT_PROJECT_VERSION: "29"
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
         CODE_SIGN_ENTITLEMENTS: PrayerAndQibla.entitlements
@@ -141,8 +141,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bigdaddycool74.PrayerApp.widget
         PRODUCT_NAME: PrayerWidgets
-        MARKETING_VERSION: "0.0.28"
-        CURRENT_PROJECT_VERSION: "28"
+        MARKETING_VERSION: "0.0.29"
+        CURRENT_PROJECT_VERSION: "29"
         INFOPLIST_FILE: PrayerWidgets/Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
         CODE_SIGN_ENTITLEMENTS: PrayerWidgets/PrayerWidgets.entitlements

@@ -448,6 +448,7 @@ struct QuranOfflineDownloadsView: View {
     @Environment(\.colorScheme) private var systemScheme
 
     @State private var searchText: String = ""
+    @State private var isConfirmingClearAll: Bool = false
 
     private var filteredSurahs: [QuranSurah] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -484,9 +485,9 @@ struct QuranOfflineDownloadsView: View {
                                     .foregroundStyle(secondaryText)
                             }
                             Spacer()
-                            if audioManager.totalDownloadedBytes > 0 {
+                            if audioManager.downloadedSurahs.count > 0 {
                                 Button("Clear") {
-                                    audioManager.deleteAllDownloads(for: audioManager.selectedReciter)
+                                    isConfirmingClearAll = true
                                 }
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.red)
@@ -590,14 +591,20 @@ struct QuranOfflineDownloadsView: View {
                                 Spacer()
 
                                 if downloaded {
-                                    Button {
-                                        audioManager.deleteDownloadedSurah(surah.number)
-                                    } label: {
-                                        Image(systemName: "trash.circle.fill")
-                                            .font(.title3)
-                                            .foregroundStyle(secondaryText)
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.subheadline)
+                                            .foregroundStyle(Color(red: 0.22, green: 0.80, blue: 0.50))
+
+                                        Button {
+                                            audioManager.deleteDownloadedSurah(surah.number)
+                                        } label: {
+                                            Image(systemName: "trash.circle.fill")
+                                                .font(.title3)
+                                                .foregroundStyle(secondaryText)
+                                        }
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
                                 } else if let p = progress {
                                     Button {
                                         audioManager.cancelDownload(surahNumber: surah.number)
@@ -646,5 +653,14 @@ struct QuranOfflineDownloadsView: View {
         }
         .navigationTitle("Offline Downloads")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Delete All Downloads?", isPresented: $isConfirmingClearAll) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete All", role: .destructive) {
+                audioManager.cancelAllDownloads()
+                audioManager.deleteAllDownloads(for: audioManager.selectedReciter)
+            }
+        } message: {
+            Text("This will delete all \(audioManager.downloadedSurahs.count) downloaded surahs for \(audioManager.selectedReciter.displayName) (\(QuranAudioManager.formatBytes(audioManager.downloadedBytes(for: audioManager.selectedReciter)))). You can re-download them anytime.")
+        }
     }
 }
