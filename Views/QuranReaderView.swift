@@ -568,11 +568,23 @@ private final class MushafSurahHeaderCell: UITableViewCell {
 
     func configure(surah: QuranSurah, config: MushafPageRenderConfig) {
         let baseColor: UIColor = config.isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
-        // Larger, majestic Surah title banner matching QuranMajeed's prominence
+        // Larger, bold Surah title banner matching QuranMajeed's thick calligraphy strokes
+        // (negative strokeWidth draws both fill + crisp outer stroke on single-weight Arabic .ttf fonts!)
         let titlePointSize = max(46.0, CGFloat(config.fontSize + 18))
-        titleLabel.font = config.style.uiFont(size: titlePointSize)
-        titleLabel.textColor = baseColor
-        titleLabel.text = surah.arabicName
+        let titleFont = config.style.uiFont(size: titlePointSize)
+        let titlePara = NSMutableParagraphStyle()
+        titlePara.alignment = .center
+        titlePara.baseWritingDirection = .rightToLeft
+        titleLabel.attributedText = NSAttributedString(
+            string: surah.arabicName,
+            attributes: [
+                .font: titleFont,
+                .foregroundColor: baseColor,
+                .strokeColor: baseColor,
+                .strokeWidth: -3.2,
+                .paragraphStyle: titlePara
+            ]
+        )
 
         bottomRule.isHidden = !config.showLineSeparators
         bottomRule.backgroundColor = config.isDark
@@ -617,6 +629,7 @@ private final class MushafPageTableCell: UITableViewCell {
         textView.isEditable = false
         textView.isSelectable = false
         textView.isScrollEnabled = false
+        textView.scrollsToTop = false
         textView.backgroundColor = .clear
         textView.textContainerInset = UIEdgeInsets(top: 2, left: 16, bottom: 2, right: 16)
         textView.textContainer.lineFragmentPadding = 0
@@ -858,6 +871,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
         tableView.allowsSelection = false
         tableView.showsVerticalScrollIndicator = true
         tableView.alwaysBounceVertical = true
+        tableView.scrollsToTop = false
         tableView.contentInsetAdjustmentBehavior = .never
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 460
@@ -1267,6 +1281,10 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
 
         // MARK: - UIScrollViewDelegate
 
+        func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+            false
+        }
+
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             if parent.isAutoScrolling && !parent.isAutoScrollPaused {
                 parent.onUserManualDrag()
@@ -1357,6 +1375,30 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
                 lastReportedSurah = visibleSurah
                 lastReportedAyah = visibleAyah
                 parent.onVisiblePositionChanged(visibleSurah, visibleAyah)
+            }
+        }
+    }
+}
+
+/// Disables iOS status-bar tap-to-scroll-to-top on an enclosing SwiftUI `ScrollView`
+/// so readers never accidentally lose their Quran position by tapping near the top edge.
+private struct DisableStatusBarScrollToTop: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isHidden = true
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async {
+            var cursor = uiView.superview
+            while let current = cursor {
+                if let scrollView = current as? UIScrollView {
+                    scrollView.scrollsToTop = false
+                    break
+                }
+                cursor = current.superview
             }
         }
     }
@@ -1785,13 +1827,23 @@ struct QuranReaderView: View {
         let uiFont = quranManager.scriptStyle.uiFont(size: CGFloat(quranManager.fontSize))
         let prevSurahLastAyah = surah.number > 1 ? quranManager.surah(number: surah.number - 1)?.ayahs.last : nil
 
+        let titleNS = NSAttributedString(
+            string: surah.arabicName,
+            attributes: [
+                .font: quranManager.scriptStyle.uiFont(size: CGFloat(max(44, quranManager.fontSize + 16))),
+                .foregroundColor: baseUIColor,
+                .strokeColor: baseUIColor,
+                .strokeWidth: -3.2
+            ]
+        )
+        let boldSurahTitle = (try? AttributedString(titleNS, including: \.uiKit)) ?? AttributedString(surah.arabicName)
+
         return ScrollViewReader { proxy in
             ScrollView(showsIndicators: true) {
                 LazyVStack(spacing: 12) {
                     VStack(spacing: 6) {
-                        Text(surah.arabicName)
-                            .font(quranManager.scriptStyle.swiftUIFont(size: CGFloat(max(44, quranManager.fontSize + 16))))
-                            .foregroundStyle(primaryText)
+                        Text(boldSurahTitle)
+                            .multilineTextAlignment(.center)
                         Text("\(surah.englishName) — \(surah.englishTranslation)")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(secondaryText)
@@ -1959,6 +2011,7 @@ struct QuranReaderView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 130)
+                .background(DisableStatusBarScrollToTop())
             }
             .onAppear {
                 if let target = jumpTargetAyah, target > 1 {
