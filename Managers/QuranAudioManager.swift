@@ -25,6 +25,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
     }
 
     @Published private(set) var currentSurahNumber: Int?
+    @Published private(set) var currentPlayingAyah: Int?
     @Published private(set) var currentSurahTitle: String = ""
     @Published private(set) var currentSurahArabic: String = ""
     @Published private(set) var isPlaying: Bool = false
@@ -58,6 +59,10 @@ final class QuranAudioManager: NSObject, ObservableObject {
     private var playbackEndObserver: NSObjectProtocol?
     private var athanObserver: NSObjectProtocol?
     private var surahLookup: [Int: (english: String, arabic: String)] = [:]
+    private var surahAyahLengths: [Int: [Int]] = [:]
+    private var activeTimings: [QuranAyahTiming] = []
+    private var timingFetchTask: Task<Void, Never>?
+    private var pendingSeekAyah: Int?
 
     private lazy var downloadSession: URLSession = {
         let config = URLSessionConfiguration.default
@@ -108,36 +113,50 @@ final class QuranAudioManager: NSObject, ObservableObject {
 
     func registerSurahs(_ surahs: [QuranSurah]) {
         var map: [Int: (String, String)] = [:]
+        var lengths: [Int: [Int]] = [:]
         for s in surahs {
             map[s.number] = (s.englishName, s.arabicName)
+            lengths[s.number] = s.ayahs.map { max(6, $0.uthmaniText.count) }
         }
         surahLookup = map
+        surahAyahLengths = lengths
     }
 
     // MARK: - Playback Controls
 
-    func play(surahNumber: Int, englishName: String? = nil, arabicName: String? = nil) {
+    func play(surahNumber: Int, startAyah: Int? = nil, englishName: String? = nil, arabicName: String? = nil) {
         let clamped = max(1, min(114, surahNumber))
         let meta = surahLookup[clamped]
         let title = englishName ?? meta?.english ?? "Surah \(clamped)"
         let arabic = arabicName ?? meta?.arabic ?? ""
 
-        // If tapping the currently loaded surah, just toggle play/pause
+        // If tapping the currently loaded surah with no new startAyah jump, just toggle play/pause
         if currentSurahNumber == clamped, player != nil {
+            if let requested = startAyah, requested > 1, !isPlaying, currentPlayingAyah != requested {
+                seekToAyah(requested)
+            }
             togglePlayPause()
             return
         }
 
-        startPlaying(surahNumber: clamped, englishName: title, arabicName: arabic, reciter: selectedReciter)
+        startPlaying(
+            surahNumber: clamped,
+            startAyah: startAyah,
+            englishName: title,
+            arabicName: arabic,
+            reciter: selectedReciter
+        )
     }
 
     func switchReciter(_ reciter: QuranReciter) {
         let wasPlaying = isPlaying
         let activeSurah = currentSurahNumber
+        let activeAyah = currentPlayingAyah
         selectedReciter = reciter
         if let activeSurah, wasPlaying {
             startPlaying(
                 surahNumber: activeSurah,
+                startAyah: activeAyah,
                 englishName: currentSurahTitle,
                 arabicName: currentSurahArabic,
                 reciter: reciter
@@ -167,6 +186,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
     func stop() {
         tearDownCurrentPlayer()
         currentSurahNumber = nil
+        currentPlayingAyah = nil
         currentSurahTitle = ""
         currentSurahArabic = ""
         isPlaying = false
@@ -174,6 +194,8 @@ final class QuranAudioManager: NSObject, ObservableObject {
         currentTime = 0
         duration = 0
         playbackError = nil
+        activeTimings = []
+        pendingSeekAyah = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -184,9 +206,19 @@ final class QuranAudioManager: NSObject, ObservableObject {
         player.seek(to: target) { [weak self] _ in
             Task { @MainActor in
                 self?.currentTime = clamped
+                self?.updateCurrentPlayingAyah(at: clamped)
                 self?.updateNowPlayingInfo()
             }
         }
+    }
+
+    func seekToAyah(_ ayahNumber: Int) {
+        guard let match = activeTimings.first(where: { $0.ayah == ayahNumber }) else {
+            pendingSeekAyah = ayahNumber
+            return
+        }
+        pendingSeekAyah = nil
+        seek(to: match.startSeconds)
     }
 
     func skipForward(seconds: TimeInterval = 15) {
@@ -203,6 +235,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
         let meta = surahLookup[next]
         startPlaying(
             surahNumber: next,
+            startAyah: 1,
             englishName: meta?.english ?? "Surah \(next)",
             arabicName: meta?.arabic ?? "",
             reciter: selectedReciter
@@ -223,6 +256,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
         let meta = surahLookup[prev]
         startPlaying(
             surahNumber: prev,
+            startAyah: 1,
             englishName: meta?.english ?? "Surah \(prev)",
             arabicName: meta?.arabic ?? "",
             reciter: selectedReciter
@@ -238,18 +272,29 @@ final class QuranAudioManager: NSObject, ObservableObject {
 
     // MARK: - Internal Playback Setup
 
-    private func startPlaying(surahNumber: Int, englishName: String, arabicName: String, reciter: QuranReciter) {
+    private func startPlaying(
+        surahNumber: Int,
+        startAyah: Int? = nil,
+        englishName: String,
+        arabicName: String,
+        reciter: QuranReciter
+    ) {
         tearDownCurrentPlayer()
         configureAudioSession()
         NotificationCenter.default.post(name: Self.quranAudioWillStartNotification, object: nil)
 
         currentSurahNumber = surahNumber
+        currentPlayingAyah = max(1, startAyah ?? 1)
         currentSurahTitle = englishName
         currentSurahArabic = arabicName
         currentTime = 0
         duration = 0
         playbackError = nil
         isBuffering = true
+        activeTimings = []
+        pendingSeekAyah = (startAyah ?? 1) > 1 ? startAyah : nil
+
+        loadOrFetchTimings(for: reciter, surahNumber: surahNumber)
 
         let localURL = localFileURL(for: reciter, surahNumber: surahNumber)
         let sourceURL = FileManager.default.fileExists(atPath: localURL.path)
@@ -270,6 +315,14 @@ final class QuranAudioManager: NSObject, ObservableObject {
                     let dur = observedItem.duration.seconds
                     if dur.isFinite && dur > 0 {
                         self.duration = dur
+                        if self.activeTimings.isEmpty {
+                            self.activeTimings = self.fallbackEstimatedTimings(for: surahNumber, duration: dur)
+                        }
+                        if let pending = self.pendingSeekAyah,
+                           let match = self.activeTimings.first(where: { $0.ayah == pending }) {
+                            self.pendingSeekAyah = nil
+                            self.seek(to: match.startSeconds)
+                        }
                     }
                     self.updateNowPlayingInfo()
                 case .failed:
@@ -282,16 +335,21 @@ final class QuranAudioManager: NSObject, ObservableObject {
             }
         }
 
-        let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
+        // 0.15s interval for crisp, real-time ayah highlighting & auto-scroll sync
+        let interval = CMTime(seconds: 0.15, preferredTimescale: 600)
         timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let secs = time.seconds
                 if secs.isFinite && secs >= 0 {
                     self.currentTime = secs
+                    self.updateCurrentPlayingAyah(at: secs)
                 }
                 if let dur = self.player?.currentItem?.duration.seconds, dur.isFinite && dur > 0 {
                     self.duration = dur
+                    if self.activeTimings.isEmpty {
+                        self.activeTimings = self.fallbackEstimatedTimings(for: surahNumber, duration: dur)
+                    }
                 }
                 if self.isBuffering && secs > 0.05 {
                     self.isBuffering = false
@@ -311,6 +369,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
                 } else {
                     self.isPlaying = false
                     self.currentTime = 0
+                    self.currentPlayingAyah = nil
                     self.updateNowPlayingInfo()
                 }
             }
@@ -322,6 +381,8 @@ final class QuranAudioManager: NSObject, ObservableObject {
     }
 
     private func tearDownCurrentPlayer() {
+        timingFetchTask?.cancel()
+        timingFetchTask = nil
         if let token = timeObserverToken, let existingPlayer = player {
             existingPlayer.removeTimeObserver(token)
         }
@@ -334,6 +395,144 @@ final class QuranAudioManager: NSObject, ObservableObject {
         }
         player?.pause()
         player = nil
+    }
+
+    // MARK: - Millisecond Ayah Timing Sync (Quran.com QDC API + Offline Disk Cache + Weighted Fallback)
+
+    private struct QDCChapterRecitationResponse: Decodable {
+        struct AudioFile: Decodable {
+            struct TimestampEntry: Decodable {
+                let verse_key: String
+                let timestamp_from: Double
+                let timestamp_to: Double
+            }
+            let timestamps: [TimestampEntry]?
+        }
+        let audio_file: AudioFile?
+    }
+
+    private func localTimingsURL(for reciter: QuranReciter, surahNumber: Int) -> URL {
+        let filename = String(format: "%03d_timings.json", surahNumber)
+        return reciterDirectory(for: reciter).appendingPathComponent(filename)
+    }
+
+    private func loadOrFetchTimings(for reciter: QuranReciter, surahNumber: Int) {
+        let cacheURL = localTimingsURL(for: reciter, surahNumber: surahNumber)
+        if let data = try? Data(contentsOf: cacheURL),
+           let cached = try? JSONDecoder().decode([QuranAyahTiming].self, from: data),
+           !cached.isEmpty {
+            activeTimings = cached
+            if let pending = pendingSeekAyah,
+               let match = cached.first(where: { $0.ayah == pending }),
+               player?.currentItem?.status == .readyToPlay {
+                pendingSeekAyah = nil
+                seek(to: match.startSeconds)
+            }
+            return
+        }
+
+        guard let qdcId = reciter.qdcReciterId else { return }
+
+        timingFetchTask?.cancel()
+        timingFetchTask = Task.detached(priority: .userInitiated) { [cacheURL] in
+            guard let fetched = await Self.fetchQDCTimings(qdcReciterId: qdcId, surahNumber: surahNumber),
+                  !fetched.isEmpty else { return }
+
+            if let encoded = try? JSONEncoder().encode(fetched) {
+                try? encoded.write(to: cacheURL, options: .atomic)
+            }
+
+            await MainActor.run { [weak self] in
+                guard let self,
+                      self.currentSurahNumber == surahNumber,
+                      self.selectedReciter == reciter else { return }
+                self.activeTimings = fetched
+                if let pending = self.pendingSeekAyah,
+                   let match = fetched.first(where: { $0.ayah == pending }) {
+                    self.pendingSeekAyah = nil
+                    self.seek(to: match.startSeconds)
+                } else {
+                    self.updateCurrentPlayingAyah(at: self.currentTime)
+                }
+            }
+        }
+    }
+
+    nonisolated private static func fetchQDCTimings(qdcReciterId: Int, surahNumber: Int) async -> [QuranAyahTiming]? {
+        guard let url = URL(string: "https://api.quran.com/api/v4/chapter_recitations/\(qdcReciterId)/\(surahNumber)?segments=true") else {
+            return nil
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 12
+        request.setValue("PrayerQiblaApp/1.0", forHTTPHeaderField: "User-Agent")
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode),
+              let decoded = try? JSONDecoder().decode(QDCChapterRecitationResponse.self, from: data),
+              let entries = decoded.audio_file?.timestamps else {
+            return nil
+        }
+
+        var result: [QuranAyahTiming] = []
+        result.reserveCapacity(entries.count)
+        for entry in entries {
+            let parts = entry.verse_key.split(separator: ":")
+            if parts.count == 2, let ayahNum = Int(parts[1]) {
+                result.append(
+                    QuranAyahTiming(
+                        ayah: ayahNum,
+                        startSeconds: entry.timestamp_from / 1000.0,
+                        endSeconds: entry.timestamp_to / 1000.0
+                    )
+                )
+            }
+        }
+        return result.sorted { $0.ayah < $1.ayah }
+    }
+
+    private func fallbackEstimatedTimings(for surahNumber: Int, duration: Double) -> [QuranAyahTiming] {
+        guard duration > 0, let lengths = surahAyahLengths[surahNumber], !lengths.isEmpty else { return [] }
+        let introOffset: Double = (surahNumber != 1 && surahNumber != 9 && duration > 8) ? min(4.5, duration * 0.08) : 0
+        let usable = max(1, duration - introOffset)
+        let totalWeight = Double(lengths.reduce(0, +))
+        guard totalWeight > 0 else { return [] }
+
+        var cursor = introOffset
+        var result: [QuranAyahTiming] = []
+        result.reserveCapacity(lengths.count)
+        for (idx, len) in lengths.enumerated() {
+            let span = usable * (Double(len) / totalWeight)
+            result.append(QuranAyahTiming(ayah: idx + 1, startSeconds: cursor, endSeconds: cursor + span))
+            cursor += span
+        }
+        return result
+    }
+
+    private func updateCurrentPlayingAyah(at seconds: TimeInterval) {
+        guard !activeTimings.isEmpty else { return }
+        // Binary search for the ayah covering `seconds`
+        var lo = 0
+        var hi = activeTimings.count - 1
+        var matched = activeTimings[0].ayah
+
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            let t = activeTimings[mid]
+            if seconds < t.startSeconds {
+                hi = mid - 1
+            } else if seconds >= t.endSeconds {
+                matched = t.ayah
+                lo = mid + 1
+            } else {
+                matched = t.ayah
+                break
+            }
+        }
+
+        if currentPlayingAyah != matched {
+            currentPlayingAyah = matched
+        }
     }
 
     private func configureAudioSession() {
@@ -471,6 +670,20 @@ final class QuranAudioManager: NSObject, ObservableObject {
         taskKeyByIdentifier[task.taskIdentifier] = (target, surahNumber, key)
         downloadProgressByKey[key] = 0.01
         task.resume()
+
+        // Also cache millisecond ayah timings offline so airplane-mode playback highlights & auto-scrolls!
+        if let qdcId = target.qdcReciterId {
+            let cacheURL = localTimingsURL(for: target, surahNumber: surahNumber)
+            if !FileManager.default.fileExists(atPath: cacheURL.path) {
+                Task.detached(priority: .utility) {
+                    if let fetched = await Self.fetchQDCTimings(qdcReciterId: qdcId, surahNumber: surahNumber),
+                       !fetched.isEmpty,
+                       let encoded = try? JSONEncoder().encode(fetched) {
+                        try? encoded.write(to: cacheURL, options: .atomic)
+                    }
+                }
+            }
+        }
     }
 
     func cancelDownload(surahNumber: Int, reciter: QuranReciter? = nil) {

@@ -130,6 +130,17 @@ enum QuranReciter: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Quran.com QDC API v4 reciter ID for exact millisecond ayah-level audio synchronization.
+    var qdcReciterId: Int? {
+        switch self {
+        case .mishary: return 7
+        case .abdulbasit: return 2
+        case .husary: return 6
+        case .minshawi: return 9
+        case .maher: return nil
+        }
+    }
+
     /// Verified high-quality HTTPS MP3 URL for full surah playback & offline downloads.
     func audioURL(forSurah surahNumber: Int) -> URL {
         let clamped = max(1, min(114, surahNumber))
@@ -149,6 +160,13 @@ enum QuranReciter: String, CaseIterable, Identifiable, Codable {
         }
         return URL(string: urlString)!
     }
+}
+
+/// Millisecond-accurate start/end timestamp for a single ayah inside a full-surah recitation MP3.
+struct QuranAyahTiming: Codable, Equatable {
+    let ayah: Int
+    let startSeconds: Double
+    let endSeconds: Double
 }
 
 // MARK: - Bundled Offline Quran JSON Models

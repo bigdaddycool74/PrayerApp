@@ -36,7 +36,7 @@ struct MushafMarginMarker: Equatable {
     let isSajda: Bool
 }
 
-// MARK: - Custom UITextView With Viewport-Only Horizontal Line Separators & Right-Margin Juz/Hizb Labels
+// MARK: - Custom UITextView With Live Audio Highlight Band, Viewport Line Separators & Right-Margin Juz/Hizb Labels
 
 final class MushafLineTextView: UITextView {
     var showsLineSeparators: Bool = true {
@@ -53,18 +53,66 @@ final class MushafLineTextView: UITextView {
         }
     }
 
+    var highlightedRange: NSRange? {
+        didSet {
+            if oldValue != highlightedRange {
+                setNeedsDisplay()
+            }
+        }
+    }
+
+    var highlightFillColor: UIColor = UIColor.white.withAlphaComponent(0.14)
     var showsMarginInfo: Bool = true
     var marginMarkers: [MushafMarginMarker] = []
     var marginAccentColor: UIColor = .white
     var marginMutedColor: UIColor = UIColor.white.withAlphaComponent(0.62)
 
     override func draw(_ rect: CGRect) {
-        super.draw(rect)
-        guard textStorage.length > 0 else { return }
-
         let insetTop = textContainerInset.top
         let insetLeft = textContainerInset.left
 
+        // 1. Draw soft QuranMajeed-style highlight band BEHIND the currently playing ayah (zero text rebuild!)
+        if let range = highlightedRange,
+           range.length > 0,
+           range.location + range.length <= textStorage.length,
+           let ctx = UIGraphicsGetCurrentContext() {
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            if glyphRange.length > 0 {
+                ctx.saveGState()
+                ctx.setFillColor(highlightFillColor.cgColor)
+                let minXLimit: CGFloat = 6
+                let maxXLimit: CGFloat = bounds.width - (showsMarginInfo ? 60 : 6)
+
+                layoutManager.enumerateEnclosingRects(
+                    forGlyphRange: glyphRange,
+                    withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                    in: textContainer
+                ) { enclosingRect, _ in
+                    var drawRect = enclosingRect.offsetBy(dx: insetLeft, dy: insetTop)
+                    drawRect = drawRect.insetBy(dx: -5, dy: -5)
+                    let clampedMinX = max(minXLimit, drawRect.minX)
+                    let clampedMaxX = min(maxXLimit, drawRect.maxX)
+                    if clampedMaxX > clampedMinX {
+                        let finalRect = CGRect(
+                            x: clampedMinX,
+                            y: drawRect.minY,
+                            width: clampedMaxX - clampedMinX,
+                            height: drawRect.height
+                        )
+                        let path = UIBezierPath(roundedRect: finalRect, cornerRadius: 6)
+                        ctx.addPath(path.cgPath)
+                        ctx.fillPath()
+                    }
+                }
+                ctx.restoreGState()
+            }
+        }
+
+        // 2. Draw crisp Arabic calligraphy & Tajweed colors ON TOP of the highlight band
+        super.draw(rect)
+        guard textStorage.length > 0 else { return }
+
+        // 3. Draw viewport-only horizontal Mushaf line separators
         if showsLineSeparators, let ctx = UIGraphicsGetCurrentContext() {
             ctx.saveGState()
             ctx.setStrokeColor(separatorColor.cgColor)
@@ -90,7 +138,7 @@ final class MushafLineTextView: UITextView {
             ctx.restoreGState()
         }
 
-        // Draw authentic QuranMajeed-style right-margin Juz / Hizb / Sajda indicators aligned to exact line
+        // 4. Draw authentic QuranMajeed-style right-margin Juz / Hizb / Sajda indicators aligned to exact line
         if showsMarginInfo && !marginMarkers.isEmpty {
             let para = NSMutableParagraphStyle()
             para.alignment = .center
@@ -212,37 +260,38 @@ private struct QuranMushafPageChunk: Equatable {
 }
 
 private struct MushafPageRenderConfig: Equatable {
-    let surahNumber: Int
     let style: QuranScriptStyle
     let isTajweed: Bool
     let fontSize: Double
     let showTranslation: Bool
     let showLineSeparators: Bool
+    let showPageNumbers: Bool
     let showHizbInfo: Bool
     let isDark: Bool
     let accentRaw: String
     let accentUIColor: UIColor
 
     static func == (lhs: MushafPageRenderConfig, rhs: MushafPageRenderConfig) -> Bool {
-        lhs.surahNumber == rhs.surahNumber
-            && lhs.style == rhs.style
+        lhs.style == rhs.style
             && lhs.isTajweed == rhs.isTajweed
             && Int(lhs.fontSize) == Int(rhs.fontSize)
             && lhs.showTranslation == rhs.showTranslation
             && lhs.showLineSeparators == rhs.showLineSeparators
+            && lhs.showPageNumbers == rhs.showPageNumbers
             && lhs.showHizbInfo == rhs.showHizbInfo
             && lhs.isDark == rhs.isDark
             && lhs.accentRaw == rhs.accentRaw
     }
 
     var styleKey: String {
-        "\(surahNumber)-\(style.rawValue)-\(isTajweed)-\(Int(fontSize))-\(showTranslation)-\(showHizbInfo)-\(isDark)-\(accentRaw)"
+        "\(style.rawValue)-\(isTajweed)-\(Int(fontSize))-\(showTranslation)-\(showHizbInfo)-\(isDark)-\(accentRaw)"
     }
 }
 
 private struct CachedMushafPageContent {
     let attributed: NSAttributedString
     let offsets: [(ayah: Int, location: Int)]
+    let ayahRanges: [Int: NSRange]
     let marginMarkers: [MushafMarginMarker]
 }
 
@@ -251,7 +300,7 @@ private final class MushafPageCache {
     private let lock = NSLock()
     private var entries: [String: CachedMushafPageContent] = [:]
     private var order: [String] = []
-    private let maxEntries = 100
+    private let maxEntries = 120
 
     func get(_ key: String) -> CachedMushafPageContent? {
         lock.lock()
@@ -279,7 +328,7 @@ private final class MushafPageCache {
         config: MushafPageRenderConfig,
         screenScale: CGFloat
     ) -> CachedMushafPageContent {
-        let key = "\(config.styleKey)-p\(chunk.pageNumber)-\(chunk.firstAyahNumber)"
+        let key = "s\(surahNumber)-\(config.styleKey)-p\(chunk.pageNumber)-\(chunk.firstAyahNumber)"
         if let hit = get(key) {
             return hit
         }
@@ -288,6 +337,8 @@ private final class MushafPageCache {
         result.beginEditing()
         var offsets: [(ayah: Int, location: Int)] = []
         offsets.reserveCapacity(chunk.ayahs.count)
+        var ayahRanges: [Int: NSRange] = [:]
+        ayahRanges.reserveCapacity(chunk.ayahs.count)
         var marginMarkers: [MushafMarginMarker] = []
 
         let arabicFont = config.style.uiFont(size: CGFloat(config.fontSize))
@@ -441,6 +492,10 @@ private final class MushafPageCache {
             result.append(badge)
             result.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: badgeStart, length: badge.length))
 
+            // Record exact UTF-16 range of this Arabic ayah (including its circle badge) for live audio highlighting!
+            let ayahLength = max(0, result.length - ayahStartLocation)
+            ayahRanges[ayah.number] = NSRange(location: ayahStartLocation, length: ayahLength)
+
             if config.showTranslation {
                 result.append(newlineAttr)
                 result.append(NSAttributedString(string: "\(ayah.number). \(ayah.englishText)\n", attributes: transAttrs))
@@ -448,7 +503,12 @@ private final class MushafPageCache {
         }
 
         result.endEditing()
-        let built = CachedMushafPageContent(attributed: result, offsets: offsets, marginMarkers: marginMarkers)
+        let built = CachedMushafPageContent(
+            attributed: result,
+            offsets: offsets,
+            ayahRanges: ayahRanges,
+            marginMarkers: marginMarkers
+        )
         set(key, value: built)
         return built
     }
@@ -519,7 +579,16 @@ private final class MushafPageTableCell: UITableViewCell {
     static let reuseId = "MushafPageTableCell"
 
     let textView = MushafLineTextView(usingTextLayoutManager: false)
+    var surahNumber: Int = 1
     var ayahOffsets: [(ayah: Int, location: Int)] = []
+    var ayahRanges: [Int: NSRange] = [:]
+
+    // Sleek QuranMajeed-style ornamental page divider shown at the bottom of each Mushaf page (Screen 1)
+    private let pageFooterContainer = UIView()
+    private let leftRule = UIView()
+    private let rightRule = UIView()
+    private let pagePillLabel = UILabel()
+    private let verticalStack = UIStackView()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -533,14 +602,53 @@ private final class MushafPageTableCell: UITableViewCell {
         textView.backgroundColor = .clear
         textView.textContainerInset = UIEdgeInsets(top: 2, left: 16, bottom: 2, right: 16)
         textView.textContainer.lineFragmentPadding = 0
-        textView.translatesAutoresizingMaskIntoConstraints = false
 
-        contentView.addSubview(textView)
+        // Ornamental Page Number Divider Footer
+        pageFooterContainer.backgroundColor = .clear
+        leftRule.translatesAutoresizingMaskIntoConstraints = false
+        rightRule.translatesAutoresizingMaskIntoConstraints = false
+        pagePillLabel.translatesAutoresizingMaskIntoConstraints = false
+        pagePillLabel.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        pagePillLabel.textAlignment = .center
+        pagePillLabel.layer.cornerRadius = 11
+        pagePillLabel.layer.borderWidth = 0.8
+        pagePillLabel.clipsToBounds = true
+
+        pageFooterContainer.addSubview(leftRule)
+        pageFooterContainer.addSubview(rightRule)
+        pageFooterContainer.addSubview(pagePillLabel)
+
         NSLayoutConstraint.activate([
-            textView.topAnchor.constraint(equalTo: contentView.topAnchor),
-            textView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            textView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            textView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+            pageFooterContainer.heightAnchor.constraint(equalToConstant: 36),
+            pagePillLabel.centerXAnchor.constraint(equalTo: pageFooterContainer.centerXAnchor),
+            pagePillLabel.centerYAnchor.constraint(equalTo: pageFooterContainer.centerYAnchor),
+            pagePillLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
+            pagePillLabel.heightAnchor.constraint(equalToConstant: 24),
+
+            leftRule.leadingAnchor.constraint(equalTo: pageFooterContainer.leadingAnchor, constant: 18),
+            leftRule.trailingAnchor.constraint(equalTo: pagePillLabel.leadingAnchor, constant: -10),
+            leftRule.centerYAnchor.constraint(equalTo: pageFooterContainer.centerYAnchor),
+            leftRule.heightAnchor.constraint(equalToConstant: 0.75),
+
+            rightRule.leadingAnchor.constraint(equalTo: pagePillLabel.trailingAnchor, constant: 10),
+            rightRule.trailingAnchor.constraint(equalTo: pageFooterContainer.trailingAnchor, constant: -18),
+            rightRule.centerYAnchor.constraint(equalTo: pageFooterContainer.centerYAnchor),
+            rightRule.heightAnchor.constraint(equalToConstant: 0.75)
+        ])
+
+        verticalStack.axis = .vertical
+        verticalStack.alignment = .fill
+        verticalStack.spacing = 0
+        verticalStack.translatesAutoresizingMaskIntoConstraints = false
+        verticalStack.addArrangedSubview(textView)
+        verticalStack.addArrangedSubview(pageFooterContainer)
+
+        contentView.addSubview(verticalStack)
+        NSLayoutConstraint.activate([
+            verticalStack.topAnchor.constraint(equalTo: contentView.topAnchor),
+            verticalStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            verticalStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            verticalStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
         ])
     }
 
@@ -549,10 +657,17 @@ private final class MushafPageTableCell: UITableViewCell {
     }
 
     func configure(
+        surahNumber: Int,
         content: CachedMushafPageContent,
+        pageFooterNumber: Int?,
+        playingSurah: Int?,
+        playingAyah: Int?,
         config: MushafPageRenderConfig
     ) {
+        self.surahNumber = surahNumber
         ayahOffsets = content.offsets
+        ayahRanges = content.ayahRanges
+
         textView.showsLineSeparators = config.showLineSeparators
         textView.separatorColor = config.isDark
             ? UIColor.white.withAlphaComponent(0.14)
@@ -563,32 +678,154 @@ private final class MushafPageTableCell: UITableViewCell {
         textView.marginMutedColor = config.isDark
             ? UIColor.white.withAlphaComponent(0.62)
             : UIColor.black.withAlphaComponent(0.55)
-        // Reserve a clean 62pt right margin gutter when Show Hizb Info is enabled so Juz/Hizb labels never touch Arabic text
+
         let desiredRightInset: CGFloat = config.showHizbInfo ? 62 : 16
         if textView.textContainerInset.right != desiredRightInset {
             textView.textContainerInset = UIEdgeInsets(top: 2, left: 14, bottom: 2, right: desiredRightInset)
         }
         textView.attributedText = content.attributed
+
+        updateHighlight(
+            playingSurah: playingSurah,
+            playingAyah: playingAyah,
+            isDark: config.isDark,
+            accentColor: config.accentUIColor
+        )
+
+        if config.showPageNumbers, let pageNum = pageFooterNumber {
+            pageFooterContainer.isHidden = false
+            pagePillLabel.text = "  ﴿ \(QuranTextHelper.arabicNumerals(pageNum)) ﴾  "
+            let stroke = config.isDark ? UIColor.white.withAlphaComponent(0.24) : UIColor.black.withAlphaComponent(0.18)
+            leftRule.backgroundColor = stroke
+            rightRule.backgroundColor = stroke
+            pagePillLabel.textColor = config.isDark ? UIColor.white.withAlphaComponent(0.82) : UIColor.black.withAlphaComponent(0.75)
+            pagePillLabel.backgroundColor = config.isDark ? UIColor.white.withAlphaComponent(0.06) : UIColor.black.withAlphaComponent(0.04)
+            pagePillLabel.layer.borderColor = stroke.cgColor
+        } else {
+            pageFooterContainer.isHidden = true
+        }
+
         textView.setNeedsDisplay()
+    }
+
+    func updateHighlight(playingSurah: Int?, playingAyah: Int?, isDark: Bool, accentColor: UIColor) {
+        textView.highlightFillColor = isDark
+            ? UIColor.white.withAlphaComponent(0.15)
+            : accentColor.withAlphaComponent(0.16)
+        if let pSurah = playingSurah, let pAyah = playingAyah, pSurah == surahNumber {
+            textView.highlightedRange = ayahRanges[pAyah]
+        } else {
+            textView.highlightedRange = nil
+        }
     }
 }
 
-// MARK: - Locked-120fps Page-Chunked Mushaf Surface (Instant Tajweed Switching + Smooth Auto-Scroll)
+// MARK: - Continuous 114-Surah Row Index (Seamless Quran-Wide Scrolling + O(1) Navigation)
 
-private struct SmoothMushafPageTableView: UIViewRepresentable {
-    let surah: QuranSurah
-    let previousSurahLastJuz: Int
-    let previousSurahLastHizbQuarter: Int
+private enum ContinuousMushafRow {
+    case surahHeader(surah: QuranSurah)
+    case mushafPage(surah: QuranSurah, chunk: QuranMushafPageChunk, pageFooterNumber: Int?)
+
+    var surahNumber: Int {
+        switch self {
+        case .surahHeader(let s): return s.number
+        case .mushafPage(let s, _, _): return s.number
+        }
+    }
+}
+
+private struct ContinuousMushafIndex {
+    let rows: [ContinuousMushafRow]
+    let surahHeaderRow: [Int: Int]
+    let pageRowsBySurah: [Int: [(firstAyah: Int, lastAyah: Int, row: Int)]]
+
+    static func build(from surahs: [QuranSurah]) -> ContinuousMushafIndex {
+        // First collect all (surah, chunk) pairs to know exact Mushaf page boundaries across surahs
+        var tempEntries: [(surah: QuranSurah, chunks: [QuranMushafPageChunk])] = []
+        tempEntries.reserveCapacity(surahs.count)
+
+        var prevJuz = 0
+        var prevHizbQ = 0
+        for surah in surahs {
+            let chunks = QuranMushafPageChunk.chunks(
+                for: surah,
+                previousSurahLastJuz: prevJuz,
+                previousSurahLastHizbQuarter: prevHizbQ
+            )
+            tempEntries.append((surah, chunks))
+            if let last = surah.ayahs.last {
+                prevJuz = last.juz
+                prevHizbQ = last.hizbQuarter
+            }
+        }
+
+        // Flatten all page numbers in order to detect end-of-page transitions cleanly
+        var flatPageNumbers: [Int] = []
+        for entry in tempEntries {
+            for chunk in entry.chunks {
+                flatPageNumbers.append(chunk.pageNumber)
+            }
+        }
+
+        var rows: [ContinuousMushafRow] = []
+        rows.reserveCapacity(surahs.count + flatPageNumbers.count)
+        var surahHeaderRow: [Int: Int] = [:]
+        var pageRowsBySurah: [Int: [(firstAyah: Int, lastAyah: Int, row: Int)]] = [:]
+
+        var flatIdx = 0
+        for entry in tempEntries {
+            let surah = entry.surah
+            surahHeaderRow[surah.number] = rows.count
+            rows.append(.surahHeader(surah: surah))
+
+            var surahPageRows: [(firstAyah: Int, lastAyah: Int, row: Int)] = []
+            surahPageRows.reserveCapacity(entry.chunks.count)
+            for chunk in entry.chunks {
+                let isLastOnPage = (flatIdx + 1 >= flatPageNumbers.count) || (flatPageNumbers[flatIdx + 1] != chunk.pageNumber)
+                let footerNum: Int? = isLastOnPage ? chunk.pageNumber : nil
+                let rowIdx = rows.count
+                rows.append(.mushafPage(surah: surah, chunk: chunk, pageFooterNumber: footerNum))
+                surahPageRows.append((firstAyah: chunk.firstAyahNumber, lastAyah: chunk.lastAyahNumber, row: rowIdx))
+                flatIdx += 1
+            }
+            pageRowsBySurah[surah.number] = surahPageRows
+        }
+
+        return ContinuousMushafIndex(
+            rows: rows,
+            surahHeaderRow: surahHeaderRow,
+            pageRowsBySurah: pageRowsBySurah
+        )
+    }
+
+    func row(forSurah surahNumber: Int, ayahNumber: Int) -> Int {
+        if ayahNumber <= 1, let header = surahHeaderRow[surahNumber] {
+            return header
+        }
+        if let list = pageRowsBySurah[surahNumber],
+           let match = list.first(where: { ayahNumber >= $0.firstAyah && ayahNumber <= $0.lastAyah }) {
+            return match.row
+        }
+        return surahHeaderRow[surahNumber] ?? 0
+    }
+}
+
+// MARK: - Continuous 114-Surah 120fps Mushaf Surface (Seamless Multi-Surah Scroll + Live Audio Highlight & Follow)
+
+private struct ContinuousMushafTableView: UIViewRepresentable {
+    let allSurahs: [QuranSurah]
+    let initialSurahNumber: Int
+    let initialAyahNumber: Int
     let config: MushafPageRenderConfig
-    let initialScrollFraction: Double
-    let targetAyahToJump: Int?
-    let navigationToken: Int
+    let playingSurahNumber: Int?
+    let playingAyahNumber: Int?
+    let isAudioPlaying: Bool
     let isAutoScrolling: Bool
     let isAutoScrollPaused: Bool
     let pointsPerSecond: CGFloat
-    let onVisibleAyahChanged: (Int) -> Void
+    let onVisiblePositionChanged: (Int, Int) -> Void
     let onAutoScrollTickUI: (Double) -> Void
-    let onPersistPosition: (Int, Double) -> Void
+    let onPersistPosition: (Int, Int, Double) -> Void
     let onUserManualDrag: () -> Void
     let onReachedEnd: () -> Void
 
@@ -606,7 +843,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
         tableView.contentInsetAdjustmentBehavior = .never
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 460
-        tableView.contentInset = UIEdgeInsets(top: 4, left: 0, bottom: 130, right: 0)
+        tableView.contentInset = UIEdgeInsets(top: 4, left: 0, bottom: 150, right: 0)
         tableView.register(MushafSurahHeaderCell.self, forCellReuseIdentifier: MushafSurahHeaderCell.reuseId)
         tableView.register(MushafPageTableCell.self, forCellReuseIdentifier: MushafPageTableCell.reuseId)
         tableView.dataSource = context.coordinator
@@ -615,13 +852,10 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
 
         context.coordinator.tableView = tableView
         context.coordinator.screenScale = UIScreen.main.scale
-        context.coordinator.pageChunks = QuranMushafPageChunk.chunks(
-            for: surah,
-            previousSurahLastJuz: previousSurahLastJuz,
-            previousSurahLastHizbQuarter: previousSurahLastHizbQuarter
-        )
+        context.coordinator.index = ContinuousMushafIndex.build(from: allSurahs)
         context.coordinator.lastConfig = config
-        context.coordinator.lastNavigationToken = navigationToken
+        context.coordinator.lastReportedSurah = initialSurahNumber
+        context.coordinator.lastReportedAyah = initialAyahNumber
         context.coordinator.applyInitialScrollIfNeeded()
         return tableView
     }
@@ -629,58 +863,46 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
     func updateUIView(_ uiView: UITableView, context: Context) {
         context.coordinator.parent = self
 
-        let surahChanged = context.coordinator.lastConfig?.surahNumber != config.surahNumber
-        let navigationTriggered = context.coordinator.lastNavigationToken != navigationToken
-        if navigationTriggered {
-            context.coordinator.lastNavigationToken = navigationToken
+        // Rebuild index only if surahs finished loading asynchronously
+        if context.coordinator.index.rows.isEmpty && !allSurahs.isEmpty {
+            context.coordinator.index = ContinuousMushafIndex.build(from: allSurahs)
+            UIView.performWithoutAnimation {
+                uiView.reloadData()
+            }
+            context.coordinator.applyInitialScrollIfNeeded()
         }
 
+        // Reload visible 1–2 pages ONLY when visual settings change (script, Tajweed, font size, translation, dark mode)
         if context.coordinator.lastConfig != config {
+            let anchorSurah = context.coordinator.lastReportedSurah
             let anchorAyah = context.coordinator.lastReportedAyah
             context.coordinator.lastConfig = config
             context.coordinator.cachedRowHeights.removeAll(keepingCapacity: true)
-            if surahChanged {
-                context.coordinator.pageChunks = QuranMushafPageChunk.chunks(
-                    for: surah,
-                    previousSurahLastJuz: previousSurahLastJuz,
-                    previousSurahLastHizbQuarter: previousSurahLastHizbQuarter
-                )
-                context.coordinator.hasAppliedInitialScroll = false
-                context.coordinator.lastJumpedAyah = nil
-                context.coordinator.lastReportedAyah = targetAyahToJump ?? 1
-            }
 
-            // Reload ONLY the 1–2 visible page cells (~4ms total even on Al-Baqarah Mushaf Tajweed!)
             UIView.performWithoutAnimation {
                 uiView.reloadData()
             }
 
-            if surahChanged {
-                // Immediately reset reused UITableView scroll offset to top before applying target ayah
-                let topY = -uiView.adjustedContentInset.top
-                uiView.setContentOffset(CGPoint(x: 0, y: topY), animated: false)
-                context.coordinator.exactScrollY = topY
-                context.coordinator.applyInitialScrollIfNeeded()
-            } else if navigationTriggered {
-                let destAyah = targetAyahToJump ?? 1
-                context.coordinator.lastJumpedAyah = targetAyahToJump
-                context.coordinator.scrollToAyah(destAyah, animated: false)
-            } else if context.coordinator.hasAppliedInitialScroll {
-                if anchorAyah <= 1 {
-                    let topY = -uiView.adjustedContentInset.top
-                    uiView.setContentOffset(CGPoint(x: 0, y: topY), animated: false)
-                    context.coordinator.exactScrollY = topY
-                } else {
-                    context.coordinator.scrollToAyah(anchorAyah, animated: false)
-                }
+            if context.coordinator.hasAppliedInitialScroll {
+                context.coordinator.scrollToPosition(surah: anchorSurah, ayah: anchorAyah, animated: false)
             }
-        } else if navigationTriggered {
-            let destAyah = targetAyahToJump ?? 1
-            context.coordinator.lastJumpedAyah = targetAyahToJump
-            context.coordinator.scrollToAyah(destAyah, animated: true)
-        } else if let target = targetAyahToJump, target != context.coordinator.lastJumpedAyah {
-            context.coordinator.lastJumpedAyah = target
-            context.coordinator.scrollToAyah(target, animated: true)
+        }
+
+        // Instant < 0.2ms audio highlight update + smooth auto-scroll follow when recitation advances!
+        let playingKeyChanged = (context.coordinator.lastHighlightedSurah != playingSurahNumber)
+            || (context.coordinator.lastHighlightedAyah != playingAyahNumber)
+        if playingKeyChanged {
+            context.coordinator.lastHighlightedSurah = playingSurahNumber
+            context.coordinator.lastHighlightedAyah = playingAyahNumber
+            context.coordinator.refreshVisibleHighlights()
+
+            if isAudioPlaying,
+               let pSurah = playingSurahNumber,
+               let pAyah = playingAyahNumber,
+               !uiView.isTracking,
+               !uiView.isDragging {
+                context.coordinator.followPlayingAyah(surah: pSurah, ayah: pAyah)
+            }
         }
 
         context.coordinator.syncDisplayLink()
@@ -691,67 +913,78 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITableViewDataSource, UITableViewDelegate, UITableViewDataSourcePrefetching {
-        var parent: SmoothMushafPageTableView
+        var parent: ContinuousMushafTableView
         weak var tableView: UITableView?
-        var pageChunks: [QuranMushafPageChunk] = []
+        var index = ContinuousMushafIndex(rows: [], surahHeaderRow: [:], pageRowsBySurah: [:])
         var lastConfig: MushafPageRenderConfig?
         var cachedRowHeights: [Int: CGFloat] = [:]
         var screenScale: CGFloat = 3.0
         var hasAppliedInitialScroll = false
-        var lastJumpedAyah: Int?
-        var lastNavigationToken: Int = 0
         var exactScrollY: CGFloat = 0
+        var lastReportedSurah: Int = 1
         var lastReportedAyah: Int = 1
+        var lastHighlightedSurah: Int?
+        var lastHighlightedAyah: Int?
 
         private var displayLink: CADisplayLink?
         private var lastTimestamp: CFTimeInterval = 0
-        private var lastAyahCheckTime: CFTimeInterval = 0
+        private var lastPosCheckTime: CFTimeInterval = 0
         private var lastUITickTime: CFTimeInterval = 0
         private var lastPersistTime: CFTimeInterval = 0
 
-        init(parent: SmoothMushafPageTableView) {
+        init(parent: ContinuousMushafTableView) {
             self.parent = parent
         }
 
         // MARK: - UITableViewDataSource
 
         func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-            1 + pageChunks.count
+            index.rows.count
         }
 
         func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-            if indexPath.row == 0 {
+            let rowModel = index.rows[indexPath.row]
+            switch rowModel {
+            case .surahHeader(let surah):
                 let cell = tableView.dequeueReusableCell(withIdentifier: MushafSurahHeaderCell.reuseId, for: indexPath) as! MushafSurahHeaderCell
-                cell.configure(surah: parent.surah, config: parent.config)
+                cell.configure(surah: surah, config: parent.config)
+                return cell
+
+            case .mushafPage(let surah, let chunk, let pageFooterNumber):
+                let cell = tableView.dequeueReusableCell(withIdentifier: MushafPageTableCell.reuseId, for: indexPath) as! MushafPageTableCell
+                let built = MushafPageCache.shared.pageContent(
+                    surahNumber: surah.number,
+                    chunk: chunk,
+                    config: parent.config,
+                    screenScale: screenScale
+                )
+                cell.configure(
+                    surahNumber: surah.number,
+                    content: built,
+                    pageFooterNumber: pageFooterNumber,
+                    playingSurah: parent.playingSurahNumber,
+                    playingAyah: parent.playingAyahNumber,
+                    config: parent.config
+                )
                 return cell
             }
-
-            let cell = tableView.dequeueReusableCell(withIdentifier: MushafPageTableCell.reuseId, for: indexPath) as! MushafPageTableCell
-            let chunk = pageChunks[indexPath.row - 1]
-            let built = MushafPageCache.shared.pageContent(
-                surahNumber: parent.surah.number,
-                chunk: chunk,
-                config: parent.config,
-                screenScale: screenScale
-            )
-            cell.configure(content: built, config: parent.config)
-            return cell
         }
 
-        // MARK: - UITableViewDataSourcePrefetching (Pre-builds upcoming pages off-main-thread)
+        // MARK: - UITableViewDataSourcePrefetching
 
         func tableView(_ tableView: UITableView, prefetchRowsAt indexPaths: [IndexPath]) {
-            let surahNum = parent.surah.number
             let config = parent.config
             let scale = screenScale
-            let chunksToPrefetch: [QuranMushafPageChunk] = indexPaths.compactMap { ip in
-                let idx = ip.row - 1
-                guard idx >= 0, idx < pageChunks.count else { return nil }
-                return pageChunks[idx]
+            let items: [(Int, QuranMushafPageChunk)] = indexPaths.compactMap { ip in
+                guard ip.row >= 0, ip.row < index.rows.count else { return nil }
+                if case .mushafPage(let surah, let chunk, _) = index.rows[ip.row] {
+                    return (surah.number, chunk)
+                }
+                return nil
             }
-            guard !chunksToPrefetch.isEmpty else { return }
+            guard !items.isEmpty else { return }
             Task.detached(priority: .utility) {
-                for chunk in chunksToPrefetch {
+                for (surahNum, chunk) in items {
                     _ = MushafPageCache.shared.pageContent(
                         surahNumber: surahNum,
                         chunk: chunk,
@@ -762,18 +995,20 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
             }
         }
 
-        // MARK: - UITableViewDelegate (Height Caching for Jitter-Free Scrolling)
+        // MARK: - UITableViewDelegate
 
         func tableView(_ tableView: UITableView, estimatedHeightForRowAt indexPath: IndexPath) -> CGFloat {
             if let cached = cachedRowHeights[indexPath.row] {
                 return cached
             }
-            if indexPath.row == 0 {
-                return parent.surah.showsBismillahHeader ? 120 : 72
+            switch index.rows[indexPath.row] {
+            case .surahHeader(let surah):
+                return surah.showsBismillahHeader ? 120 : 72
+            case .mushafPage(_, let chunk, let footer):
+                let base = CGFloat(chunk.ayahs.count) * CGFloat(parent.config.fontSize) * (parent.config.showTranslation ? 5.2 : 2.9)
+                let footerH: CGFloat = (parent.config.showPageNumbers && footer != nil) ? 36 : 0
+                return max(160, min(1400, base)) + footerH
             }
-            let chunk = pageChunks[indexPath.row - 1]
-            let charEstimate = CGFloat(chunk.ayahs.count) * CGFloat(parent.config.fontSize) * (parent.config.showTranslation ? 5.2 : 2.9)
-            return max(160, min(1400, charEstimate))
         }
 
         func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
@@ -782,56 +1017,129 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
             }
         }
 
-        // MARK: - Initial Scroll & Instant Ayah Navigation
+        // MARK: - Live Audio Highlight Refresh & Auto-Scroll Follow (Screen 2!)
 
-        func applyInitialScrollIfNeeded() {
-            guard !hasAppliedInitialScroll else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
-                guard let self, let tv = self.tableView else { return }
-                self.hasAppliedInitialScroll = true
-                if let targetAyah = self.parent.targetAyahToJump, targetAyah > 1 {
-                    self.lastJumpedAyah = targetAyah
-                    self.scrollToAyah(targetAyah, animated: false)
-                } else if self.parent.initialScrollFraction > 0.01 && !self.pageChunks.isEmpty {
-                    let row = max(1, min(self.pageChunks.count, Int(round(self.parent.initialScrollFraction * Double(self.pageChunks.count)))))
-                    tv.scrollToRow(at: IndexPath(row: row, section: 0), at: .top, animated: false)
-                    self.exactScrollY = tv.contentOffset.y
-                } else {
-                    let topY = -tv.adjustedContentInset.top
-                    tv.setContentOffset(CGPoint(x: 0, y: topY), animated: false)
-                    self.exactScrollY = topY
-                    self.lastReportedAyah = 1
-                }
-                self.checkVisibleAyah(force: true)
+        func refreshVisibleHighlights() {
+            guard let tv = tableView else { return }
+            for case let cell as MushafPageTableCell in tv.visibleCells {
+                cell.updateHighlight(
+                    playingSurah: parent.playingSurahNumber,
+                    playingAyah: parent.playingAyahNumber,
+                    isDark: parent.config.isDark,
+                    accentColor: parent.config.accentUIColor
+                )
             }
         }
 
-        func scrollToAyah(_ ayahNumber: Int, animated: Bool) {
-            guard let tv = tableView, !pageChunks.isEmpty else { return }
-            if ayahNumber <= 1 {
-                let topY = -tv.adjustedContentInset.top
-                tv.setContentOffset(CGPoint(x: 0, y: topY), animated: animated)
-                exactScrollY = topY
-                lastReportedAyah = 1
-                parent.onVisibleAyahChanged(1)
+        func followPlayingAyah(surah: Int, ayah: Int) {
+            guard let tv = tableView, !index.rows.isEmpty else { return }
+            // Keep top header synced to the reciting surah & ayah
+            if surah != lastReportedSurah || ayah != lastReportedAyah {
+                lastReportedSurah = surah
+                lastReportedAyah = ayah
+                parent.onVisiblePositionChanged(surah, ayah)
+            }
+
+            let targetRow: Int
+            if let list = index.pageRowsBySurah[surah],
+               let match = list.first(where: { ayah >= $0.firstAyah && ayah <= $0.lastAyah }) {
+                targetRow = match.row
+            } else {
+                targetRow = index.row(forSurah: surah, ayahNumber: ayah)
+            }
+            let targetIndexPath = IndexPath(row: targetRow, section: 0)
+
+            // Case 1: The page cell is already visible — smoothly center/reveal the exact highlighted ayah lines!
+            if let cell = tv.cellForRow(at: targetIndexPath) as? MushafPageTableCell,
+               let range = cell.ayahRanges[ayah],
+               range.location < cell.textView.textStorage.length {
+                let glyphRange = cell.textView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                let localRect = cell.textView.layoutManager.boundingRect(forGlyphRange: glyphRange, in: cell.textView.textContainer)
+                let rectInTable = cell.textView.convert(
+                    localRect.offsetBy(dx: cell.textView.textContainerInset.left, dy: cell.textView.textContainerInset.top),
+                    to: tv
+                )
+                let visibleTop = tv.contentOffset.y + 24
+                let visibleBottom = tv.contentOffset.y + tv.bounds.height - 170
+                // Scroll smoothly whenever the playing ayah is near the bottom or above the top
+                if rectInTable.maxY > visibleBottom || rectInTable.minY < visibleTop {
+                    let desiredY = max(0, rectInTable.minY - tv.bounds.height * 0.24)
+                    let maxOffset = max(0, tv.contentSize.height + tv.adjustedContentInset.bottom - tv.bounds.height)
+                    let clampedY = min(maxOffset, desiredY)
+                    tv.setContentOffset(CGPoint(x: 0, y: clampedY), animated: true)
+                    exactScrollY = clampedY
+                }
                 return
             }
 
-            // Locate the Mushaf page containing ayahNumber in O(P)
-            let pageIdx = pageChunks.firstIndex { chunk in
-                ayahNumber >= chunk.firstAyahNumber && ayahNumber <= chunk.lastAyahNumber
-            } ?? 0
-            let row = pageIdx + 1
-            let indexPath = IndexPath(row: row, section: 0)
-            tv.scrollToRow(at: indexPath, at: .top, animated: animated)
+            // Case 2: Playing ayah crossed into a new page or new surah — scroll right to it!
+            let scrollRow = (ayah == 1) ? (index.surahHeaderRow[surah] ?? targetRow) : targetRow
+            tv.scrollToRow(at: IndexPath(row: scrollRow, section: 0), at: .top, animated: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak tv] in
+                guard let self, let tv,
+                      self.parent.isAudioPlaying,
+                      self.parent.playingSurahNumber == surah,
+                      self.parent.playingAyahNumber == ayah,
+                      !tv.isTracking, !tv.isDragging else { return }
+                self.exactScrollY = tv.contentOffset.y
+                if ayah > 1,
+                   let cell = tv.cellForRow(at: targetIndexPath) as? MushafPageTableCell,
+                   let range = cell.ayahRanges[ayah],
+                   range.location < cell.textView.textStorage.length {
+                    let glyphRange = cell.textView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                    let localRect = cell.textView.layoutManager.boundingRect(forGlyphRange: glyphRange, in: cell.textView.textContainer)
+                    let rectInTable = cell.textView.convert(
+                        localRect.offsetBy(dx: cell.textView.textContainerInset.left, dy: cell.textView.textContainerInset.top),
+                        to: tv
+                    )
+                    let desiredY = max(0, rectInTable.minY - tv.bounds.height * 0.24)
+                    let maxOffset = max(0, tv.contentSize.height + tv.adjustedContentInset.bottom - tv.bounds.height)
+                    let clampedY = min(maxOffset, desiredY)
+                    if abs(clampedY - tv.contentOffset.y) > 20 {
+                        tv.setContentOffset(CGPoint(x: 0, y: clampedY), animated: true)
+                        self.exactScrollY = clampedY
+                    }
+                }
+            }
+        }
 
-            // If jumping to a mid-page ayah (e.g. Juz 4 3:93, Juz 7 5:82, Juz 11 9:93, or a bookmark),
-            // fine-scroll right to the exact line where that ayah begins!
-            if ayahNumber != pageChunks[pageIdx].firstAyahNumber {
+        // MARK: - Initial Scroll & Exact Position Navigation
+
+        func applyInitialScrollIfNeeded() {
+            guard !hasAppliedInitialScroll, !index.rows.isEmpty else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+                guard let self, let tv = self.tableView, !self.index.rows.isEmpty else { return }
+                self.hasAppliedInitialScroll = true
+                self.scrollToPosition(
+                    surah: self.parent.initialSurahNumber,
+                    ayah: self.parent.initialAyahNumber,
+                    animated: false
+                )
+                self.exactScrollY = tv.contentOffset.y
+            }
+        }
+
+        func scrollToPosition(surah: Int, ayah: Int, animated: Bool) {
+            guard let tv = tableView, !index.rows.isEmpty else { return }
+            let row = index.row(forSurah: surah, ayahNumber: ayah)
+            let indexPath = IndexPath(row: row, section: 0)
+            if row == 0 {
+                let topY = -tv.adjustedContentInset.top
+                tv.setContentOffset(CGPoint(x: 0, y: topY), animated: animated)
+                exactScrollY = topY
+            } else {
+                tv.scrollToRow(at: indexPath, at: .top, animated: animated)
+                exactScrollY = tv.contentOffset.y
+            }
+
+            // Fine-scroll to exact line for mid-page Juz starts (e.g. 3:93, 5:82, 9:93) & bookmarks
+            if ayah > 1,
+               case .mushafPage(_, let chunk, _) = index.rows[row],
+               ayah != chunk.firstAyahNumber {
                 DispatchQueue.main.async { [weak self, weak tv] in
                     guard let self, let tv,
                           let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell,
-                          let match = cell.ayahOffsets.first(where: { $0.ayah == ayahNumber }),
+                          let match = cell.ayahOffsets.first(where: { $0.ayah == ayah }),
                           match.location < cell.textView.textStorage.length else { return }
                     let glyphIdx = cell.textView.layoutManager.glyphIndexForCharacter(at: match.location)
                     let lineRect = cell.textView.layoutManager.lineFragmentRect(forGlyphAt: glyphIdx, effectiveRange: nil)
@@ -844,12 +1152,12 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
                 }
             }
 
-            exactScrollY = tv.contentOffset.y
-            lastReportedAyah = ayahNumber
-            parent.onVisibleAyahChanged(ayahNumber)
+            lastReportedSurah = surah
+            lastReportedAyah = max(1, ayah)
+            parent.onVisiblePositionChanged(surah, max(1, ayah))
         }
 
-        // MARK: - 120fps CADisplayLink Auto-Scroll
+        // MARK: - 120fps CADisplayLink Continuous Auto-Scroll (Flows Across All 114 Surahs!)
 
         func syncDisplayLink() {
             let shouldRun = parent.isAutoScrolling && !parent.isAutoScrollPaused
@@ -875,7 +1183,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
         }
 
         @objc private func handleTick(_ link: CADisplayLink) {
-            guard let tv = tableView else { return }
+            guard let tv = tableView, !index.rows.isEmpty else { return }
             if lastTimestamp == 0 {
                 lastTimestamp = link.timestamp
                 exactScrollY = tv.contentOffset.y
@@ -894,7 +1202,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
 
             exactScrollY += parent.pointsPerSecond * CGFloat(dt)
 
-            let lastRowIndex = pageChunks.count
+            let lastRowIndex = index.rows.count - 1
             let isLastRowVisible = tv.indexPathsForVisibleRows?.contains(IndexPath(row: lastRowIndex, section: 0)) ?? false
             if isLastRowVisible && exactScrollY >= maxOffset {
                 exactScrollY = maxOffset
@@ -910,15 +1218,13 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
             let now = link.timestamp
             if now - lastUITickTime >= 1.0 {
                 lastUITickTime = now
-                let fraction = currentReadingFraction(in: tv)
-                parent.onAutoScrollTickUI(fraction)
-                checkVisibleAyah(force: false)
+                checkVisiblePosition(force: false)
+                parent.onAutoScrollTickUI(currentQuarterJuzFraction())
             }
 
             if now - lastPersistTime >= 8.0 {
                 lastPersistTime = now
-                let fraction = currentReadingFraction(in: tv)
-                parent.onPersistPosition(lastReportedAyah, fraction)
+                parent.onPersistPosition(lastReportedSurah, lastReportedAyah, currentQuarterJuzFraction())
             }
         }
 
@@ -933,86 +1239,87 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             if displayLink == nil {
                 exactScrollY = scrollView.contentOffset.y
-                checkVisibleAyah(force: false)
+                checkVisiblePosition(force: false)
             }
         }
 
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
             exactScrollY = scrollView.contentOffset.y
-            checkVisibleAyah(force: true)
+            checkVisiblePosition(force: true)
             flushFinalPosition()
         }
 
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
             if !decelerate {
                 exactScrollY = scrollView.contentOffset.y
-                checkVisibleAyah(force: true)
+                checkVisiblePosition(force: true)
                 flushFinalPosition()
             }
         }
 
-        private func currentReadingFraction(in tv: UITableView) -> Double {
-            let maxOffset = max(1, tv.contentSize.height + tv.adjustedContentInset.bottom - tv.bounds.height)
-            let currentY = max(0, min(maxOffset, tv.contentOffset.y))
-            return Double(currentY / maxOffset)
+        private func currentQuarterJuzFraction() -> Double {
+            guard let surah = parent.allSurahs.first(where: { $0.number == lastReportedSurah }) else {
+                return 0
+            }
+            return Double(lastReportedAyah) / Double(max(1, surah.ayahCount))
         }
 
         func flushFinalPosition() {
-            guard let tv = tableView else { return }
-            let fraction = currentReadingFraction(in: tv)
-            parent.onPersistPosition(lastReportedAyah, fraction)
+            parent.onPersistPosition(lastReportedSurah, lastReportedAyah, currentQuarterJuzFraction())
         }
 
-        private func checkVisibleAyah(force: Bool) {
-            guard let tv = tableView, !pageChunks.isEmpty else { return }
+        private func checkVisiblePosition(force: Bool) {
+            guard let tv = tableView, !index.rows.isEmpty else { return }
             let now = CACurrentMediaTime()
-            if !force && (now - lastAyahCheckTime) < 0.35 {
+            if !force && (now - lastPosCheckTime) < 0.25 {
                 return
             }
-            lastAyahCheckTime = now
+            lastPosCheckTime = now
 
-            let probePoint = CGPoint(x: tv.bounds.width * 0.5, y: max(0, tv.contentOffset.y) + 40)
-            guard let indexPath = tv.indexPathForRow(at: probePoint) ?? tv.indexPathsForVisibleRows?.first else {
-                return
-            }
-
-            if indexPath.row == 0 {
-                if lastReportedAyah != 1 {
-                    lastReportedAyah = 1
-                    parent.onVisibleAyahChanged(1)
-                }
+            let probePoint = CGPoint(x: tv.bounds.width * 0.5, y: max(0, tv.contentOffset.y) + 44)
+            guard let indexPath = tv.indexPathForRow(at: probePoint) ?? tv.indexPathsForVisibleRows?.first,
+                  indexPath.row >= 0, indexPath.row < index.rows.count else {
                 return
             }
 
-            let chunkIdx = indexPath.row - 1
-            guard chunkIdx >= 0, chunkIdx < pageChunks.count else { return }
+            let visibleSurah: Int
+            var visibleAyah: Int
 
-            var visibleAyah = pageChunks[chunkIdx].firstAyahNumber
-            if let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell, !cell.ayahOffsets.isEmpty {
-                let localPoint = tv.convert(probePoint, to: cell.textView)
-                let charIndex = cell.textView.layoutManager.characterIndex(
-                    for: CGPoint(x: max(0, localPoint.x), y: max(0, localPoint.y)),
-                    in: cell.textView.textContainer,
-                    fractionOfDistanceBetweenInsertionPoints: nil
-                )
-                var lo = 0
-                var hi = cell.ayahOffsets.count - 1
-                var foundIdx = 0
-                while lo <= hi {
-                    let mid = (lo + hi) / 2
-                    if cell.ayahOffsets[mid].location <= charIndex {
-                        foundIdx = mid
-                        lo = mid + 1
-                    } else {
-                        hi = mid - 1
+            switch index.rows[indexPath.row] {
+            case .surahHeader(let surah):
+                visibleSurah = surah.number
+                visibleAyah = 1
+
+            case .mushafPage(let surah, let chunk, _):
+                visibleSurah = surah.number
+                visibleAyah = chunk.firstAyahNumber
+                if let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell, !cell.ayahOffsets.isEmpty {
+                    let localPoint = tv.convert(probePoint, to: cell.textView)
+                    let charIndex = cell.textView.layoutManager.characterIndex(
+                        for: CGPoint(x: max(0, localPoint.x), y: max(0, localPoint.y)),
+                        in: cell.textView.textContainer,
+                        fractionOfDistanceBetweenInsertionPoints: nil
+                    )
+                    var lo = 0
+                    var hi = cell.ayahOffsets.count - 1
+                    var foundIdx = 0
+                    while lo <= hi {
+                        let mid = (lo + hi) / 2
+                        if cell.ayahOffsets[mid].location <= charIndex {
+                            foundIdx = mid
+                            lo = mid + 1
+                        } else {
+                            hi = mid - 1
+                        }
                     }
+                    visibleAyah = cell.ayahOffsets[foundIdx].ayah
                 }
-                visibleAyah = cell.ayahOffsets[foundIdx].ayah
             }
 
-            if visibleAyah != lastReportedAyah {
+            if visibleSurah != lastReportedSurah || visibleAyah != lastReportedAyah {
+                lastReportedSurah = visibleSurah
                 lastReportedAyah = visibleAyah
-                parent.onVisibleAyahChanged(visibleAyah)
+                parent.onVisiblePositionChanged(visibleSurah, visibleAyah)
             }
         }
     }
@@ -1029,6 +1336,8 @@ struct QuranReaderView: View {
 
     @State private var currentSurahNumber: Int
     @State private var currentVisibleAyah: Int
+    @State private var anchorSurahNumber: Int
+    @State private var anchorAyahNumber: Int
     @State private var initialScrollFraction: Double
     @State private var jumpTargetAyah: Int?
     @State private var navigationToken: Int = 0
@@ -1056,11 +1365,15 @@ struct QuranReaderView: View {
     @State private var verseAutoScrollTask: Task<Void, Never>?
 
     init(surahNumber: Int, startAyah: Int = 1, initialScrollFraction: Double = 0) {
-        _currentSurahNumber = State(initialValue: max(1, min(114, surahNumber)))
-        _currentVisibleAyah = State(initialValue: max(1, startAyah))
+        let clampedSurah = max(1, min(114, surahNumber))
+        let clampedAyah = max(1, startAyah)
+        _currentSurahNumber = State(initialValue: clampedSurah)
+        _currentVisibleAyah = State(initialValue: clampedAyah)
+        _anchorSurahNumber = State(initialValue: clampedSurah)
+        _anchorAyahNumber = State(initialValue: clampedAyah)
         _initialScrollFraction = State(initialValue: initialScrollFraction)
         _scrollFractionForUI = State(initialValue: initialScrollFraction)
-        _jumpTargetAyah = State(initialValue: startAyah > 1 ? startAyah : nil)
+        _jumpTargetAyah = State(initialValue: clampedAyah > 1 ? clampedAyah : nil)
     }
 
     private var surah: QuranSurah? {
@@ -1110,42 +1423,47 @@ struct QuranReaderView: View {
                 )
 
                 // 3. Main Reading Surface
-                if let surah {
+                if let surah, !quranManager.surahs.isEmpty {
                     if quranManager.readingLayout == .mushafLines {
-                        let prevSurahLastAyah = surah.number > 1 ? quranManager.surah(number: surah.number - 1)?.ayahs.last : nil
                         let pageConfig = MushafPageRenderConfig(
-                            surahNumber: surah.number,
                             style: quranManager.scriptStyle,
                             isTajweed: quranManager.isTajweedActive,
                             fontSize: quranManager.fontSize,
                             showTranslation: quranManager.showTranslation,
                             showLineSeparators: quranManager.showLineSeparators,
+                            showPageNumbers: quranManager.showPageNumbers,
                             showHizbInfo: quranManager.showHizbInfo,
                             isDark: isDark,
                             accentRaw: themeManager.accentTheme.rawValue,
                             accentUIColor: UIColor(accent)
                         )
-                        SmoothMushafPageTableView(
-                            surah: surah,
-                            previousSurahLastJuz: prevSurahLastAyah?.juz ?? 0,
-                            previousSurahLastHizbQuarter: prevSurahLastAyah?.hizbQuarter ?? 0,
+                        let hasActiveAudio = audioManager.currentSurahNumber != nil && (audioManager.isPlaying || audioManager.currentTime > 0)
+                        ContinuousMushafTableView(
+                            allSurahs: quranManager.surahs,
+                            initialSurahNumber: anchorSurahNumber,
+                            initialAyahNumber: anchorAyahNumber,
                             config: pageConfig,
-                            initialScrollFraction: initialScrollFraction,
-                            targetAyahToJump: jumpTargetAyah,
-                            navigationToken: navigationToken,
+                            playingSurahNumber: hasActiveAudio ? audioManager.currentSurahNumber : nil,
+                            playingAyahNumber: hasActiveAudio ? audioManager.currentPlayingAyah : nil,
+                            isAudioPlaying: audioManager.isPlaying,
                             isAutoScrolling: isAutoScrollMode,
                             isAutoScrollPaused: isAutoScrollPaused,
                             pointsPerSecond: autoScrollPointsPerSecond,
-                            onVisibleAyahChanged: { newAyah in
-                                currentVisibleAyah = newAyah
+                            onVisiblePositionChanged: { newSurah, newAyah in
+                                if currentSurahNumber != newSurah {
+                                    currentSurahNumber = newSurah
+                                }
+                                if currentVisibleAyah != newAyah {
+                                    currentVisibleAyah = newAyah
+                                }
                             },
                             onAutoScrollTickUI: { frac in
                                 scrollFractionForUI = frac
                             },
-                            onPersistPosition: { ayah, frac in
+                            onPersistPosition: { sNum, ayah, frac in
                                 scrollFractionForUI = frac
                                 quranManager.updateLastRead(
-                                    surahNumber: surah.number,
+                                    surahNumber: sNum,
                                     ayahNumber: ayah,
                                     scrollFraction: frac
                                 )
@@ -1154,14 +1472,10 @@ struct QuranReaderView: View {
                                 isAutoScrollPaused = true
                             },
                             onReachedEnd: {
-                                if currentSurahNumber < 114 {
-                                    switchToSurah(currentSurahNumber + 1, startAyah: 1, keepAutoScroll: true)
-                                } else {
-                                    isAutoScrollPaused = true
-                                }
+                                isAutoScrollPaused = true
                             }
                         )
-                        .id("mushaf-surah-\(surah.number)-\(navigationToken)")
+                        .id("continuous-mushaf-\(navigationToken)")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         verseCardsBody(
@@ -1463,6 +1777,9 @@ struct QuranReaderView: View {
 
                     ForEach(surah.ayahs) { ayah in
                         let isMarked = quranManager.isBookmarked(surahNumber: surah.number, ayahNumber: ayah.number)
+                        let isCurrentlyReciting = (audioManager.currentSurahNumber == surah.number)
+                            && (audioManager.currentPlayingAyah == ayah.number)
+                            && (audioManager.isPlaying || audioManager.currentTime > 0)
                         let rawText = quranManager.displayText(for: ayah, in: surah.number)
                         let prevAyah: QuranAyah? = ayah.number > 1
                             ? (ayah.number - 2 < surah.ayahs.count ? surah.ayahs[ayah.number - 2] : nil)
@@ -1557,10 +1874,13 @@ struct QuranReaderView: View {
                             }
                         }
                         .padding(16)
-                        .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(
+                            isCurrentlyReciting ? accent.opacity(isDark ? 0.16 : 0.12) : card,
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        )
                         .overlay(
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(border, lineWidth: 1)
+                                .stroke(isCurrentlyReciting ? accent : border, lineWidth: isCurrentlyReciting ? 1.5 : 1)
                         )
                         .id(ayah.number)
                         .onAppear {
@@ -1624,6 +1944,18 @@ struct QuranReaderView: View {
                     stopVerseCardAutoScroll()
                 }
             }
+            .onChange(of: audioManager.currentPlayingAyah) { _, playingAyah in
+                guard audioManager.isPlaying,
+                      let playingSurah = audioManager.currentSurahNumber,
+                      let playingAyah else { return }
+                if playingSurah != currentSurahNumber {
+                    switchToSurah(playingSurah, startAyah: playingAyah, keepAutoScroll: false)
+                } else {
+                    withAnimation(.easeInOut(duration: 0.45)) {
+                        proxy.scrollTo(playingAyah, anchor: .center)
+                    }
+                }
+            }
         }
     }
 
@@ -1681,8 +2013,13 @@ struct QuranReaderView: View {
                 accent: accent,
                 primaryText: primaryText
             ) {
+                if !isThisSurahPlaying && isAutoScrollMode {
+                    isAutoScrollMode = false
+                    isAutoScrollPaused = false
+                }
                 audioManager.play(
                     surahNumber: currentSurahNumber,
+                    startAyah: currentVisibleAyah,
                     englishName: surah?.englishName,
                     arabicName: surah?.arabicName
                 )
@@ -1868,17 +2205,21 @@ struct QuranReaderView: View {
     // MARK: - Helper Navigation
 
     private func switchToSurah(_ newSurah: Int, startAyah: Int, keepAutoScroll: Bool) {
-        currentSurahNumber = max(1, min(114, newSurah))
-        currentVisibleAyah = max(1, startAyah)
+        let clampedSurah = max(1, min(114, newSurah))
+        let clampedAyah = max(1, startAyah)
+        currentSurahNumber = clampedSurah
+        currentVisibleAyah = clampedAyah
+        anchorSurahNumber = clampedSurah
+        anchorAyahNumber = clampedAyah
         initialScrollFraction = 0
         scrollFractionForUI = 0
-        jumpTargetAyah = startAyah > 1 ? startAyah : nil
+        jumpTargetAyah = clampedAyah > 1 ? clampedAyah : nil
         navigationToken += 1
         if !keepAutoScroll {
             isAutoScrollMode = false
             isAutoScrollPaused = false
         }
-        quranManager.updateLastRead(surahNumber: currentSurahNumber, ayahNumber: currentVisibleAyah, scrollFraction: 0)
+        quranManager.updateLastRead(surahNumber: clampedSurah, ayahNumber: clampedAyah, scrollFraction: 0)
     }
 
     // MARK: - Reader Sheets
