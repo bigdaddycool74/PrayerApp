@@ -280,11 +280,25 @@ struct QuranView: View {
 
             HStack(spacing: 8) {
                 Button {
-                    audioManager.play(
-                        surahNumber: last.surahNumber,
-                        englishName: lastSurah?.englishName,
-                        arabicName: lastSurah?.arabicName
-                    )
+                    let isPlayingLast = audioManager.currentSurahNumber == last.surahNumber && audioManager.isPlaying
+                    if isPlayingLast {
+                        audioManager.pause()
+                    } else {
+                        let startAyah = (audioManager.currentSurahNumber == last.surahNumber && audioManager.currentTime > 0)
+                            ? (audioManager.currentPlayingAyah ?? last.ayahNumber)
+                            : last.ayahNumber
+                        audioManager.play(
+                            surahNumber: last.surahNumber,
+                            startAyah: startAyah,
+                            englishName: lastSurah?.englishName,
+                            arabicName: lastSurah?.arabicName
+                        )
+                        readerRoute = QuranReaderRoute(
+                            surahNumber: last.surahNumber,
+                            startAyah: startAyah,
+                            scrollFraction: 0
+                        )
+                    }
                 } label: {
                     Image(systemName: (audioManager.currentSurahNumber == last.surahNumber && audioManager.isPlaying) ? "pause.fill" : "play.fill")
                         .font(.system(size: 14, weight: .bold))
@@ -295,9 +309,12 @@ struct QuranView: View {
                 .buttonStyle(.plain)
 
                 Button {
+                    let resumeAyah = (audioManager.currentSurahNumber == last.surahNumber && (audioManager.isPlaying || audioManager.currentTime > 0))
+                        ? (audioManager.currentPlayingAyah ?? last.ayahNumber)
+                        : last.ayahNumber
                     readerRoute = QuranReaderRoute(
                         surahNumber: last.surahNumber,
-                        startAyah: last.ayahNumber,
+                        startAyah: resumeAyah,
                         scrollFraction: last.scrollFraction
                     )
                 } label: {
@@ -341,12 +358,15 @@ struct QuranView: View {
         accent: Color
     ) -> some View {
         let isPlayingThis = audioManager.currentSurahNumber == surah.number && audioManager.isPlaying
+        let isActiveAudioSurah = audioManager.currentSurahNumber == surah.number && (audioManager.isPlaying || audioManager.currentTime > 0)
         let isDownloaded = audioManager.downloadedSurahs.contains(surah.number)
         let dlProgress = audioManager.downloadProgress(for: surah.number)
 
         return HStack(spacing: 12) {
             Button {
-                readerRoute = QuranReaderRoute(surahNumber: surah.number, startAyah: 1, scrollFraction: 0)
+                // If this surah is currently reciting (or paused mid-surah), open directly at the active playing ayah!
+                let targetAyah = isActiveAudioSurah ? max(1, audioManager.currentPlayingAyah ?? 1) : 1
+                readerRoute = QuranReaderRoute(surahNumber: surah.number, startAyah: targetAyah, scrollFraction: 0)
             } label: {
                 HStack(spacing: 12) {
                     ZStack {
@@ -377,13 +397,20 @@ struct QuranView: View {
             }
             .buttonStyle(.plain)
 
-            // Play / Pause Audio Directly
+            // Play / Pause Audio — tapping Play opens the Surah directly with live ayah highlight & auto-scroll!
             Button {
-                audioManager.play(
-                    surahNumber: surah.number,
-                    englishName: surah.englishName,
-                    arabicName: surah.arabicName
-                )
+                if isPlayingThis {
+                    audioManager.pause()
+                } else {
+                    let targetAyah = isActiveAudioSurah ? max(1, audioManager.currentPlayingAyah ?? 1) : 1
+                    audioManager.play(
+                        surahNumber: surah.number,
+                        startAyah: targetAyah,
+                        englishName: surah.englishName,
+                        arabicName: surah.arabicName
+                    )
+                    readerRoute = QuranReaderRoute(surahNumber: surah.number, startAyah: targetAyah, scrollFraction: 0)
+                }
             } label: {
                 Image(systemName: isPlayingThis ? "pause.circle.fill" : "play.circle")
                     .font(.system(size: 23))

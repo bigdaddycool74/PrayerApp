@@ -496,20 +496,53 @@ struct QuranOfflineDownloadsView: View {
                             }
                         }
 
-                        // Quick Juz Amma (Surahs 78-114) batch download
-                        Button {
-                            for n in 78...114 {
-                                audioManager.downloadSurah(n)
+                        // Batch Download Controls: Download All (114) + Juz Amma (78–114) + Cancel All
+                        if audioManager.isDownloadingAny {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                    .scaleEffect(0.8)
+                                    .tint(accent)
+                                Text("Downloading (\(audioManager.downloadProgressByKey.count) active, \(audioManager.queuedDownloadKeys.count) queued)…")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(secondaryText)
+                                Spacer()
+                                Button("Stop All") {
+                                    audioManager.cancelAllDownloads()
+                                }
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.red)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.red.opacity(0.14), in: Capsule())
                             }
-                        } label: {
-                            Label("Download Juz Amma (Surahs 78–114)", systemImage: "arrow.down.circle.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.black)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .padding(.top, 2)
+                        } else if audioManager.downloadedSurahs.count < 114 {
+                            VStack(spacing: 8) {
+                                Button {
+                                    audioManager.downloadAllSurahs()
+                                } label: {
+                                    Label("Download All (114 Surahs)", systemImage: "arrow.down.circle.fill")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.black)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 11)
+                                        .background(accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    audioManager.downloadBatch(Array(78...114))
+                                } label: {
+                                    Label("Download Juz Amma (Surahs 78–114)", systemImage: "arrow.down.circle")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(primaryText)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(primaryText.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .buttonStyle(.plain)
                     }
                     .padding(16)
                     .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -577,6 +610,18 @@ struct QuranOfflineDownloadsView: View {
                                                 .font(.caption2.monospacedDigit())
                                                 .foregroundStyle(accent)
                                         }
+                                    }
+                                    .buttonStyle(.plain)
+                                } else if audioManager.isQueuedForDownload(surahNumber: surah.number) {
+                                    Button {
+                                        audioManager.cancelDownload(surahNumber: surah.number)
+                                    } label: {
+                                        Text("Queued")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(secondaryText)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(primaryText.opacity(0.08), in: Capsule())
                                     }
                                     .buttonStyle(.plain)
                                 } else {

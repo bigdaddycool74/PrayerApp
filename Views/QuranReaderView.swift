@@ -888,6 +888,8 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
         context.coordinator.lastConfig = config
         context.coordinator.lastReportedSurah = initialSurahNumber
         context.coordinator.lastReportedAyah = initialAyahNumber
+        context.coordinator.lastHighlightedSurah = playingSurahNumber
+        context.coordinator.lastHighlightedAyah = playingAyahNumber
         context.coordinator.applyInitialScrollIfNeeded()
         return tableView
     }

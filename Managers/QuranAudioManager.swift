@@ -40,8 +40,14 @@ final class QuranAudioManager: NSObject, ObservableObject {
     @Published private(set) var downloadedSurahs: Set<Int> = []
     /// Active download progress (0.0...1.0) keyed by `"\(reciter.rawValue)_\(surahNumber)"`.
     @Published private(set) var downloadProgressByKey: [String: Double] = [:]
+    /// Surah keys waiting in the queued batch downloader (Download All / Juz Amma).
+    @Published private(set) var queuedDownloadKeys: Set<String> = []
     /// Total bytes cached on disk across all reciters.
     @Published private(set) var totalDownloadedBytes: Int64 = 0
+
+    var isDownloadingAny: Bool {
+        !activeTasksByKey.isEmpty || !queuedDownloadKeys.isEmpty
+    }
 
     // MARK: - Notification Name for Audio Session Coordination
 
@@ -72,6 +78,8 @@ final class QuranAudioManager: NSObject, ObservableObject {
 
     private var activeTasksByKey: [String: URLSessionDownloadTask] = [:]
     private var taskKeyByIdentifier: [Int: (reciter: QuranReciter, surah: Int, key: String)] = [:]
+    private var downloadQueue: [(reciter: QuranReciter, surah: Int, key: String)] = []
+    private let maxConcurrentDownloads = 3
 
     // MARK: - Initialization
 
@@ -658,22 +666,59 @@ final class QuranAudioManager: NSObject, ObservableObject {
         return downloadProgressByKey[downloadKey(for: target, surahNumber: surahNumber)]
     }
 
+    func isQueuedForDownload(surahNumber: Int, reciter: QuranReciter? = nil) -> Bool {
+        let target = reciter ?? selectedReciter
+        return queuedDownloadKeys.contains(downloadKey(for: target, surahNumber: surahNumber))
+    }
+
     func downloadSurah(_ surahNumber: Int, reciter: QuranReciter? = nil) {
         let target = reciter ?? selectedReciter
         guard !isDownloaded(surahNumber: surahNumber, reciter: target) else { return }
         let key = downloadKey(for: target, surahNumber: surahNumber)
-        guard activeTasksByKey[key] == nil else { return }
+        guard activeTasksByKey[key] == nil, !queuedDownloadKeys.contains(key) else { return }
 
-        let url = target.audioURL(forSurah: surahNumber)
+        if activeTasksByKey.count >= maxConcurrentDownloads {
+            downloadQueue.append((target, surahNumber, key))
+            queuedDownloadKeys.insert(key)
+            return
+        }
+
+        startDownloadTask(surahNumber: surahNumber, reciter: target, key: key)
+    }
+
+    func downloadBatch(_ surahNumbers: [Int], reciter: QuranReciter? = nil) {
+        let target = reciter ?? selectedReciter
+        for n in surahNumbers {
+            downloadSurah(n, reciter: target)
+        }
+    }
+
+    func downloadAllSurahs(reciter: QuranReciter? = nil) {
+        downloadBatch(Array(1...114), reciter: reciter)
+    }
+
+    func cancelAllDownloads() {
+        downloadQueue.removeAll()
+        queuedDownloadKeys.removeAll()
+        for (_, task) in activeTasksByKey {
+            task.cancel()
+        }
+        activeTasksByKey.removeAll()
+        taskKeyByIdentifier.removeAll()
+        downloadProgressByKey.removeAll()
+    }
+
+    private func startDownloadTask(surahNumber: Int, reciter: QuranReciter, key: String) {
+        let url = reciter.audioURL(forSurah: surahNumber)
         let task = downloadSession.downloadTask(with: url)
         activeTasksByKey[key] = task
-        taskKeyByIdentifier[task.taskIdentifier] = (target, surahNumber, key)
+        taskKeyByIdentifier[task.taskIdentifier] = (reciter, surahNumber, key)
         downloadProgressByKey[key] = 0.01
         task.resume()
 
         // Also cache millisecond ayah timings offline so airplane-mode playback highlights & auto-scrolls!
-        if let qdcId = target.qdcReciterId {
-            let cacheURL = localTimingsURL(for: target, surahNumber: surahNumber)
+        if let qdcId = reciter.qdcReciterId {
+            let cacheURL = localTimingsURL(for: reciter, surahNumber: surahNumber)
             if !FileManager.default.fileExists(atPath: cacheURL.path) {
                 Task.detached(priority: .utility) {
                     if let fetched = await Self.fetchQDCTimings(qdcReciterId: qdcId, surahNumber: surahNumber),
@@ -686,14 +731,30 @@ final class QuranAudioManager: NSObject, ObservableObject {
         }
     }
 
+    private func pumpDownloadQueue() {
+        while activeTasksByKey.count < maxConcurrentDownloads, !downloadQueue.isEmpty {
+            let next = downloadQueue.removeFirst()
+            queuedDownloadKeys.remove(next.key)
+            guard !isDownloaded(surahNumber: next.surah, reciter: next.reciter),
+                  activeTasksByKey[next.key] == nil else {
+                continue
+            }
+            startDownloadTask(surahNumber: next.surah, reciter: next.reciter, key: next.key)
+        }
+    }
+
     func cancelDownload(surahNumber: Int, reciter: QuranReciter? = nil) {
         let target = reciter ?? selectedReciter
         let key = downloadKey(for: target, surahNumber: surahNumber)
+        if queuedDownloadKeys.remove(key) != nil {
+            downloadQueue.removeAll { $0.key == key }
+        }
         if let task = activeTasksByKey.removeValue(forKey: key) {
             taskKeyByIdentifier.removeValue(forKey: task.taskIdentifier)
             task.cancel()
         }
         downloadProgressByKey.removeValue(forKey: key)
+        pumpDownloadQueue()
     }
 
     func deleteDownloadedSurah(_ surahNumber: Int, reciter: QuranReciter? = nil) {
@@ -726,6 +787,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
             includingPropertiesForKeys: [.fileSizeKey]
         )) ?? []
         return urls.reduce(Int64(0)) { partial, url in
+            guard url.pathExtension == "mp3" else { return partial }
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             return partial + Int64(size)
         }
@@ -828,6 +890,7 @@ extension QuranAudioManager: URLSessionDownloadDelegate {
             } else {
                 try? FileManager.default.removeItem(at: tempCopy)
             }
+            self.pumpDownloadQueue()
         }
     }
 
@@ -842,6 +905,7 @@ extension QuranAudioManager: URLSessionDownloadDelegate {
             guard let self, let info = self.taskKeyByIdentifier.removeValue(forKey: taskID) else { return }
             self.activeTasksByKey.removeValue(forKey: info.key)
             self.downloadProgressByKey.removeValue(forKey: info.key)
+            self.pumpDownloadQueue()
         }
     }
 }
