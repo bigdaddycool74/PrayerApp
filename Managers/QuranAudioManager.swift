@@ -3,6 +3,22 @@ import AVFoundation
 import MediaPlayer
 import Combine
 
+enum QuranAudioRepeatMode: String, CaseIterable, Identifiable {
+    case off = "Off"
+    case repeatAyah = "Repeat Ayah"
+    case repeatSurah = "Repeat Surah"
+
+    var id: String { rawValue }
+
+    var iconName: String {
+        switch self {
+        case .off: return "repeat"
+        case .repeatAyah: return "repeat.1"
+        case .repeatSurah: return "repeat"
+        }
+    }
+}
+
 /// High-quality Quran audio playback & offline download manager.
 /// Supports streaming over HTTPS, local offline MP3 downloads per surah, background playback,
 /// Lock Screen / Control Center / AirPods controls (`MPNowPlayingInfoCenter`), and automatic
@@ -22,6 +38,69 @@ final class QuranAudioManager: NSObject, ObservableObject {
         didSet {
             UserDefaults.standard.set(backgroundAudioEnabled, forKey: backgroundAudioKey)
         }
+    }
+
+    /// Audio playback speed (`0.5x ... 2.0x`, default `1.0x`).
+    @Published var playbackRate: Float {
+        didSet {
+            let clamped = max(0.5, min(2.0, (playbackRate * 4).rounded() / 4))
+            if abs(clamped - playbackRate) > 0.001 {
+                playbackRate = clamped
+                return
+            }
+            UserDefaults.standard.set(Double(playbackRate), forKey: playbackRateKey)
+            player?.defaultRate = playbackRate
+            if isPlaying {
+                player?.rate = playbackRate
+            }
+            updateNowPlayingInfo()
+        }
+    }
+
+    /// Player volume (`0.0 ... 1.0`, default `1.0`).
+    @Published var volume: Float {
+        didSet {
+            let clamped = max(0.0, min(1.0, volume))
+            if abs(clamped - volume) > 0.001 {
+                volume = clamped
+                return
+            }
+            UserDefaults.standard.set(Double(volume), forKey: volumeKey)
+            player?.volume = volume
+        }
+    }
+
+    @Published var repeatMode: QuranAudioRepeatMode = .off
+
+    var formattedPlaybackRate: String {
+        if abs(playbackRate - 1.0) < 0.01 { return "1x" }
+        if abs(playbackRate - 1.5) < 0.01 { return "1.5x" }
+        if abs(playbackRate - 2.0) < 0.01 { return "2x" }
+        return String(format: "%.2gx", playbackRate)
+    }
+
+    func cyclePlaybackRate() {
+        if playbackRate < 1.45 {
+            playbackRate = 1.5
+        } else if playbackRate < 1.95 {
+            playbackRate = 2.0
+        } else {
+            playbackRate = 1.0
+        }
+    }
+
+    func cycleRepeatMode() {
+        switch repeatMode {
+        case .off: repeatMode = .repeatAyah
+        case .repeatAyah: repeatMode = .repeatSurah
+        case .repeatSurah: repeatMode = .off
+        }
+    }
+
+    func resetAudioSettingsToDefault() {
+        playbackRate = 1.0
+        volume = 1.0
+        repeatMode = .off
     }
 
     @Published private(set) var currentSurahNumber: Int?
@@ -58,6 +137,8 @@ final class QuranAudioManager: NSObject, ObservableObject {
 
     private let selectedReciterKey = "quran_selected_reciter_v1"
     private let backgroundAudioKey = "quran_background_audio_v1"
+    private let playbackRateKey = "quran_playback_rate_v1"
+    private let volumeKey = "quran_audio_volume_v1"
 
     private var player: AVPlayer?
     private var timeObserverToken: Any?
@@ -91,6 +172,16 @@ final class QuranAudioManager: NSObject, ObservableObject {
             self.backgroundAudioEnabled = true
         } else {
             self.backgroundAudioEnabled = UserDefaults.standard.bool(forKey: backgroundAudioKey)
+        }
+
+        let savedRate = UserDefaults.standard.double(forKey: playbackRateKey)
+        self.playbackRate = (savedRate >= 0.5 && savedRate <= 2.0) ? Float(savedRate) : 1.0
+
+        if UserDefaults.standard.object(forKey: volumeKey) == nil {
+            self.volume = 1.0
+        } else {
+            let savedVol = UserDefaults.standard.double(forKey: volumeKey)
+            self.volume = Float(max(0.0, min(1.0, savedVol)))
         }
 
         super.init()
@@ -179,7 +270,9 @@ final class QuranAudioManager: NSObject, ObservableObject {
         } else {
             configureAudioSession()
             NotificationCenter.default.post(name: Self.quranAudioWillStartNotification, object: nil)
-            player.play()
+            player.defaultRate = playbackRate
+            player.volume = volume
+            player.playImmediately(atRate: playbackRate)
             isPlaying = true
             updateNowPlayingInfo()
         }
@@ -310,8 +403,11 @@ final class QuranAudioManager: NSObject, ObservableObject {
             : reciter.audioURL(forSurah: surahNumber)
 
         let item = AVPlayerItem(url: sourceURL)
+        item.audioTimePitchAlgorithm = .timeDomain
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.automaticallyWaitsToMinimizeStalling = true
+        newPlayer.defaultRate = playbackRate
+        newPlayer.volume = volume
         self.player = newPlayer
 
         itemStatusObserver = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
@@ -343,13 +439,22 @@ final class QuranAudioManager: NSObject, ObservableObject {
             }
         }
 
-        // 0.15s interval for crisp, real-time ayah highlighting & auto-scroll sync
+        // 0.15s interval for crisp, real-time ayah highlighting, repeat-ayah, & auto-scroll sync
         let interval = CMTime(seconds: 0.15, preferredTimescale: 600)
         timeObserverToken = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let secs = time.seconds
                 if secs.isFinite && secs >= 0 {
+                    // Handle Repeat Ayah cleanly right before crossing into the next ayah
+                    if self.repeatMode == .repeatAyah,
+                       let activeAyah = self.currentPlayingAyah,
+                       let timing = self.activeTimings.first(where: { $0.ayah == activeAyah }),
+                       timing.endSeconds > timing.startSeconds + 0.3,
+                       secs >= timing.endSeconds - 0.14 {
+                        self.seek(to: timing.startSeconds)
+                        return
+                    }
                     self.currentTime = secs
                     self.updateCurrentPlayingAyah(at: secs)
                 }
@@ -372,7 +477,12 @@ final class QuranAudioManager: NSObject, ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if let current = self.currentSurahNumber, current < 114 {
+                if self.repeatMode == .repeatSurah {
+                    self.seek(to: 0)
+                    self.player?.playImmediately(atRate: self.playbackRate)
+                    self.isPlaying = true
+                    self.updateNowPlayingInfo()
+                } else if let current = self.currentSurahNumber, current < 114 {
                     self.playNextSurah()
                 } else {
                     self.isPlaying = false
@@ -383,7 +493,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
             }
         }
 
-        newPlayer.play()
+        newPlayer.playImmediately(atRate: playbackRate)
         isPlaying = true
         updateNowPlayingInfo()
     }
@@ -619,7 +729,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
             MPMediaItemPropertyArtist: selectedReciter.displayName,
             MPMediaItemPropertyAlbumTitle: "Holy Quran",
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(playbackRate) : 0.0
         ]
         if duration > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = duration

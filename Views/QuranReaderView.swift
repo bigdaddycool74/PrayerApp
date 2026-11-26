@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVKit
 
 // MARK: - Isolated Top Live Prayer Strip (Prevents 15s Timer From Re-rendering QuranReaderView)
 
@@ -865,6 +866,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
     let onPersistPosition: (Int, Int, Double) -> Void
     let onUserManualDrag: () -> Void
     let onReachedEnd: () -> Void
+    let onCanvasTap: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -887,6 +889,10 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
         tableView.dataSource = context.coordinator
         tableView.delegate = context.coordinator
         tableView.prefetchDataSource = context.coordinator
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleCanvasTap(_:)))
+        tap.cancelsTouchesInView = false
+        tableView.addGestureRecognizer(tap)
 
         context.coordinator.tableView = tableView
         context.coordinator.screenScale = UIScreen.main.scale
@@ -1289,6 +1295,12 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
 
         // MARK: - UIScrollViewDelegate
 
+        @objc func handleCanvasTap(_ gesture: UITapGestureRecognizer) {
+            if gesture.state == .ended {
+                parent.onCanvasTap()
+            }
+        }
+
         func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
             false
         }
@@ -1412,6 +1424,24 @@ private struct DisableStatusBarScrollToTop: UIViewRepresentable {
     }
 }
 
+/// Native iOS AirPlay / Bluetooth audio output picker (`AVRoutePickerView`).
+private struct AirPlayRoutePickerButton: UIViewRepresentable {
+    let tintColor: UIColor
+
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.tintColor = tintColor
+        picker.activeTintColor = tintColor
+        picker.prioritizesVideoDevices = false
+        return picker
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        uiView.tintColor = tintColor
+        uiView.activeTintColor = tintColor
+    }
+}
+
 // MARK: - Full-Screen Quran Reader View (Mushaf Lines + Verse Cards + 120fps Auto-Scroll)
 
 struct QuranReaderView: View {
@@ -1437,9 +1467,16 @@ struct QuranReaderView: View {
     // Draft font size for buttery 120fps slider dragging (commits on finger lift)
     @State private var draftFontSize: Double = 32
 
+    // Reader Audio Player Auto-Hide (hides after 3s, tap screen to bring back!)
+    @State private var isAudioPlayerBarVisible: Bool = true
+    @State private var audioBarAutoHideTask: Task<Void, Never>?
+    @State private var isScrubbingAudio: Bool = false
+    @State private var draftAudioScrubTime: Double = 0
+
     // Sheets & dialogs
     @State private var isShowingBookmarksSheet: Bool = false
     @State private var isShowingMoreSettingsSheet: Bool = false
+    @State private var isShowingAudioConfigSheet: Bool = false
     @State private var isShowingNowPlayingSheet: Bool = false
     @State private var isShowingPaceSheet: Bool = false
     @State private var isShowingSurahJumpSheet: Bool = false
@@ -1560,6 +1597,9 @@ struct QuranReaderView: View {
                             },
                             onReachedEnd: {
                                 isAutoScrollPaused = true
+                            },
+                            onCanvasTap: {
+                                handleReaderCanvasTap()
                             }
                         )
                         .id("continuous-mushaf-\(navigationToken)")
@@ -1575,6 +1615,9 @@ struct QuranReaderView: View {
                             accent: accent
                         )
                         .id("verse-cards-\(surah.number)-\(navigationToken)")
+                        .onTapGesture {
+                            handleReaderCanvasTap()
+                        }
                     }
                 } else {
                     Spacer()
@@ -1595,19 +1638,23 @@ struct QuranReaderView: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // Bottom Floating Control Bar (Normal vs Auto-Scroll Mode)
+            // Bottom Floating Control Bar (Auto-Scroll Pill vs Auto-Hiding Audio Player Dock vs Standard Toolbar)
             VStack(spacing: 8) {
                 if isAutoScrollMode {
                     autoScrollControlPill(accent: accent)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
-                    if audioManager.currentSurahNumber != nil {
-                        QuranMiniPlayerBar {
-                            isShowingNowPlayingSheet = true
-                        }
-                        .padding(.horizontal, 12)
+                } else if audioManager.currentSurahNumber != nil {
+                    if isAudioPlayerBarVisible {
+                        readerAudioPlayerDock(
+                            isDark: isDark,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            border: border,
+                            accent: accent
+                        )
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-
+                } else {
                     standardBottomToolbar(
                         isDark: isDark,
                         primaryText: primaryText,
@@ -1618,7 +1665,7 @@ struct QuranReaderView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .padding(.bottom, 6)
+            .padding(.bottom, audioManager.currentSurahNumber != nil && !isAutoScrollMode ? 0 : 6)
         }
         .navigationBarHidden(true)
         .toolbar(.hidden, for: .tabBar)
@@ -1630,15 +1677,41 @@ struct QuranReaderView: View {
                 ayahNumber: currentVisibleAyah,
                 scrollFraction: initialScrollFraction
             )
+            if audioManager.currentSurahNumber != nil {
+                revealAudioBarAndScheduleHide()
+            }
         }
         .onChange(of: quranManager.fontSize) { _, newVal in
             if abs(draftFontSize - newVal) >= 0.5 {
                 draftFontSize = newVal
             }
         }
+        .onChange(of: audioManager.currentSurahNumber) { _, activeSurah in
+            if activeSurah != nil {
+                revealAudioBarAndScheduleHide()
+            } else {
+                cancelAudioBarAutoHide()
+                isAudioPlayerBarVisible = true
+            }
+        }
+        .onChange(of: isShowingAudioConfigSheet) { _, open in
+            if open {
+                cancelAudioBarAutoHide()
+            } else if audioManager.currentSurahNumber != nil {
+                scheduleAudioBarAutoHide()
+            }
+        }
+        .onChange(of: isShowingBookmarksSheet) { _, open in
+            if open {
+                cancelAudioBarAutoHide()
+            } else if audioManager.currentSurahNumber != nil {
+                scheduleAudioBarAutoHide()
+            }
+        }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             stopVerseCardAutoScroll()
+            cancelAudioBarAutoHide()
             quranManager.updateLastRead(
                 surahNumber: currentSurahNumber,
                 ayahNumber: currentVisibleAyah,
@@ -1658,6 +1731,11 @@ struct QuranReaderView: View {
         }
         .sheet(isPresented: $isShowingMoreSettingsSheet) {
             readerQuickSettingsSheet
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $isShowingAudioConfigSheet) {
+            readerAudioConfigSheet
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -2758,5 +2836,543 @@ struct QuranReaderView: View {
                 }
             }
         }
+    }
+
+    // MARK: - 3-Second Auto-Hide Audio Player Controls
+
+    private func handleReaderCanvasTap() {
+        guard audioManager.currentSurahNumber != nil, !isAutoScrollMode else { return }
+        if isAudioPlayerBarVisible {
+            cancelAudioBarAutoHide()
+            withAnimation(.easeInOut(duration: 0.24)) {
+                isAudioPlayerBarVisible = false
+            }
+        } else {
+            revealAudioBarAndScheduleHide()
+        }
+    }
+
+    private func revealAudioBarAndScheduleHide() {
+        withAnimation(.snappy(duration: 0.24)) {
+            isAudioPlayerBarVisible = true
+        }
+        scheduleAudioBarAutoHide()
+    }
+
+    private func scheduleAudioBarAutoHide() {
+        cancelAudioBarAutoHide()
+        guard audioManager.currentSurahNumber != nil,
+              !isShowingAudioConfigSheet,
+              !isShowingBookmarksSheet,
+              !isShowingMoreSettingsSheet,
+              !isShowingSurahJumpSheet,
+              !isShowingJuzJumpSheet,
+              !isScrubbingAudio else { return }
+
+        audioBarAutoHideTask = Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard audioManager.currentSurahNumber != nil,
+                      !isShowingAudioConfigSheet,
+                      !isShowingBookmarksSheet,
+                      !isShowingMoreSettingsSheet,
+                      !isShowingSurahJumpSheet,
+                      !isShowingJuzJumpSheet,
+                      !isScrubbingAudio else { return }
+                withAnimation(.easeInOut(duration: 0.28)) {
+                    isAudioPlayerBarVisible = false
+                }
+            }
+        }
+    }
+
+    private func cancelAudioBarAutoHide() {
+        audioBarAutoHideTask?.cancel()
+        audioBarAutoHideTask = nil
+    }
+
+    // MARK: - Sleek Auto-Hiding Reader Audio Player Dock (Screen 2: Config, Scrubber, Play/Pause, 1x/1.5x/2x, Repeat)
+
+    private func readerAudioPlayerDock(
+        isDark: Bool,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let activeSurahNum = audioManager.currentSurahNumber ?? currentSurahNumber
+        let activeAyahNum = audioManager.currentPlayingAyah ?? currentVisibleAyah
+        let totalDur = max(1, audioManager.duration)
+        let displayedTime = isScrubbingAudio ? draftAudioScrubTime : audioManager.currentTime
+        let remaining = max(0, audioManager.duration - displayedTime)
+        let isBookmarkedNow = quranManager.isBookmarked(surahNumber: currentSurahNumber, ayahNumber: currentVisibleAyah)
+
+        return VStack(spacing: 10) {
+            // Row 1: Config Gear | Reciter & Live Reference | Stop/Close
+            HStack(spacing: 12) {
+                Button {
+                    cancelAudioBarAutoHide()
+                    isShowingAudioConfigSheet = true
+                } label: {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(primaryText)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Audio Configuration")
+
+                Spacer()
+
+                Button {
+                    cancelAudioBarAutoHide()
+                    isShowingAudioConfigSheet = true
+                } label: {
+                    Text("\(audioManager.selectedReciter.shortName) (\(activeSurahNum):\(activeAyahNum))")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(primaryText)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button {
+                    cancelAudioBarAutoHide()
+                    audioManager.stop()
+                } label: {
+                    Image(systemName: "xmark.circle")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(primaryText.opacity(0.85))
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Stop Audio")
+            }
+
+            // Row 2: Elapsed Time — Scrubber — Remaining Time
+            HStack(spacing: 10) {
+                Text(QuranAudioManager.formatTime(displayedTime))
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(secondaryText)
+                    .frame(width: 44, alignment: .leading)
+
+                Slider(
+                    value: Binding(
+                        get: { min(displayedTime, totalDur) },
+                        set: { newVal in
+                            draftAudioScrubTime = newVal
+                        }
+                    ),
+                    in: 0...totalDur,
+                    onEditingChanged: { editing in
+                        isScrubbingAudio = editing
+                        if editing {
+                            cancelAudioBarAutoHide()
+                            draftAudioScrubTime = audioManager.currentTime
+                        } else {
+                            audioManager.seek(to: draftAudioScrubTime)
+                            scheduleAudioBarAutoHide()
+                        }
+                    }
+                )
+                .tint(accent)
+
+                Text("-\(QuranAudioManager.formatTime(remaining))")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(secondaryText)
+                    .frame(width: 48, alignment: .trailing)
+            }
+
+            // Row 3: Bookmark | Translation | Big Play/Pause | 1x/1.5x/2x Speed | Repeat
+            HStack {
+                // Bookmark
+                Button {
+                    cancelAudioBarAutoHide()
+                    isShowingBookmarksSheet = true
+                } label: {
+                    Image(systemName: isBookmarkedNow ? "star.fill" : "star")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(isBookmarkedNow ? Color(red: 0.96, green: 0.80, blue: 0.30) : primaryText.opacity(0.85))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                // Toggle Translation
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        quranManager.showTranslation.toggle()
+                    }
+                    scheduleAudioBarAutoHide()
+                } label: {
+                    Image(systemName: quranManager.showTranslation ? "text.bubble.fill" : "text.bubble")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(quranManager.showTranslation ? accent : secondaryText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                // Big Centered Play / Pause Circle
+                Button {
+                    audioManager.togglePlayPause()
+                    scheduleAudioBarAutoHide()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(isDark ? Color.white : primaryText)
+                            .frame(width: 50, height: 50)
+                        if audioManager.isBuffering {
+                            ProgressView()
+                                .tint(accent)
+                        } else {
+                            Image(systemName: audioManager.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundStyle(accent)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                // Speed Button (cycles 1x -> 1.5x -> 2x -> 1x, matching Screen 2!)
+                Button {
+                    audioManager.cyclePlaybackRate()
+                    scheduleAudioBarAutoHide()
+                } label: {
+                    Text(audioManager.formattedPlaybackRate)
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(abs(audioManager.playbackRate - 1.0) > 0.01 ? accent : primaryText)
+                        .frame(width: 46, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.impact(weight: .light), trigger: audioManager.playbackRate)
+
+                Spacer()
+
+                // Repeat Mode Button (Off -> Repeat Ayah -> Repeat Surah)
+                Button {
+                    audioManager.cycleRepeatMode()
+                    scheduleAudioBarAutoHide()
+                } label: {
+                    Image(systemName: audioManager.repeatMode.iconName)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(audioManager.repeatMode == .off ? secondaryText : accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.impact(weight: .light), trigger: audioManager.repeatMode)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .background(isDark ? Color(white: 0.08).opacity(0.97) : Color.white.opacity(0.97))
+        .overlay(alignment: .top) {
+            Rectangle().fill(border).frame(height: 0.5)
+        }
+        .shadow(color: .black.opacity(0.35), radius: 14, y: -4)
+    }
+
+    // MARK: - Audio Configuration Sheet (Screens 3 & 4: Reciter, Translation, Volume & AirPlay, Playback Speed, Repeat)
+
+    private var readerAudioConfigSheet: some View {
+        let isDark = themeManager.isDark(systemScheme: systemScheme)
+        let bg = themeManager.backgroundColor(systemScheme: systemScheme)
+        let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
+        let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
+        let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
+        let border = themeManager.subtleBorderColor(systemScheme: systemScheme)
+        let accent = themeManager.accentColor
+
+        return NavigationStack {
+            ZStack {
+                bg.ignoresSafeArea()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 14) {
+                        // Card 1: Reciter & Translation Dropdowns (Screen 3)
+                        VStack(spacing: 12) {
+                            HStack {
+                                Text("Reciter")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Menu {
+                                    ForEach(QuranReciter.allCases) { reciter in
+                                        Button {
+                                            audioManager.switchReciter(reciter)
+                                        } label: {
+                                            HStack {
+                                                Text(reciter.displayName)
+                                                if audioManager.selectedReciter == reciter {
+                                                    Image(systemName: "checkmark")
+                                                }
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(audioManager.selectedReciter.displayName)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(primaryText)
+                                            .lineLimit(1)
+                                        Image(systemName: "chevron.down")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(secondaryText)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(primaryText.opacity(0.08), in: Capsule())
+                                }
+                            }
+
+                            Divider().overlay(border)
+
+                            HStack {
+                                Text("Translation")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Menu {
+                                    Button {
+                                        quranManager.showTranslation = true
+                                    } label: {
+                                        if quranManager.showTranslation {
+                                            Label("Show (Saheeh International)", systemImage: "checkmark")
+                                        } else {
+                                            Text("Show (Saheeh International)")
+                                        }
+                                    }
+                                    Button {
+                                        quranManager.showTranslation = false
+                                    } label: {
+                                        if !quranManager.showTranslation {
+                                            Label("Hide", systemImage: "checkmark")
+                                        } else {
+                                            Text("Hide")
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(quranManager.showTranslation ? "Show" : "Hide")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(quranManager.showTranslation ? accent : primaryText)
+                                        Image(systemName: "chevron.down")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(secondaryText)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(primaryText.opacity(0.08), in: Capsule())
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
+
+                        // Card 2: Volume & AirPlay (Screen 3)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Volume & AirPlay")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Text("\(Int(round(audioManager.volume * 100)))%")
+                                    .font(.caption.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(accent)
+                                AirPlayRoutePickerButton(tintColor: UIColor(accent))
+                                    .frame(width: 28, height: 28)
+                            }
+
+                            HStack(spacing: 10) {
+                                Image(systemName: audioManager.volume < 0.05 ? "speaker.slash.fill" : "speaker.wave.1.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(secondaryText)
+                                Slider(
+                                    value: Binding(
+                                        get: { Double(audioManager.volume) },
+                                        set: { audioManager.volume = Float($0) }
+                                    ),
+                                    in: 0.0...1.0
+                                )
+                                .tint(accent)
+                                Image(systemName: "speaker.wave.3.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(secondaryText)
+                            }
+                        }
+                        .padding(16)
+                        .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
+
+                        // Card 3: Playback Speed (Screen 4: Slider + -/+ buttons + quick 1x / 1.5x / 2x presets)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Playback Speed")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(primaryText)
+                                    Text("Set the playback speed of the Quran audio")
+                                        .font(.caption2)
+                                        .foregroundStyle(secondaryText)
+                                }
+                                Spacer()
+                                Text(String(format: "%.2gx", audioManager.playbackRate))
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(accent)
+                            }
+
+                            HStack(spacing: 10) {
+                                Slider(
+                                    value: Binding(
+                                        get: { Double(audioManager.playbackRate) },
+                                        set: { audioManager.playbackRate = Float($0) }
+                                    ),
+                                    in: 0.5...2.0,
+                                    step: 0.25
+                                )
+                                .tint(accent)
+
+                                HStack(spacing: 4) {
+                                    Button {
+                                        audioManager.playbackRate = max(0.5, audioManager.playbackRate - 0.25)
+                                    } label: {
+                                        Image(systemName: "minus")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(primaryText)
+                                            .frame(width: 36, height: 34)
+                                            .background(primaryText.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        audioManager.playbackRate = min(2.0, audioManager.playbackRate + 0.25)
+                                    } label: {
+                                        Image(systemName: "plus")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(primaryText)
+                                            .frame(width: 36, height: 34)
+                                            .background(primaryText.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+
+                            HStack(spacing: 8) {
+                                ForEach([Float(1.0), Float(1.5), Float(2.0)], id: \.self) { preset in
+                                    let selected = abs(audioManager.playbackRate - preset) < 0.01
+                                    Button {
+                                        audioManager.playbackRate = preset
+                                    } label: {
+                                        Text(preset == 1.5 ? "1.5x" : "\(Int(preset))x")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(selected ? .black : primaryText)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 7)
+                                            .background(
+                                                selected ? accent : primaryText.opacity(0.07),
+                                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
+
+                        // Card 4: Repeat Mode & Playback Controls
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Repeat Mode")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(primaryText)
+
+                            Picker("Repeat Mode", selection: $audioManager.repeatMode) {
+                                ForEach(QuranAudioRepeatMode.allCases) { mode in
+                                    Text(mode.rawValue).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+
+                            Divider().overlay(border)
+
+                            Toggle("Background Audio", isOn: $audioManager.backgroundAudioEnabled)
+                                .tint(accent)
+                            Toggle("Keep Screen Awake", isOn: $quranManager.disableStandbyWhileReading)
+                                .tint(accent)
+
+                            Divider().overlay(border)
+
+                            // Quick Surah Navigation + Full Player Shortcut
+                            HStack(spacing: 10) {
+                                Button {
+                                    audioManager.playPreviousSurah()
+                                } label: {
+                                    Label("Prev Surah", systemImage: "backward.end.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(primaryText)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(primaryText.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    audioManager.playNextSurah()
+                                } label: {
+                                    Label("Next Surah", systemImage: "forward.end.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(primaryText)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(primaryText.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(primaryText)
+                        .padding(16)
+                        .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
+                    }
+                    .padding(20)
+                }
+            }
+            .navigationTitle("Audio Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Default") {
+                        audioManager.resetAudioSettingsToDefault()
+                    }
+                    .foregroundStyle(accent)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isShowingAudioConfigSheet = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(primaryText)
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(isDark ? .dark : .light)
     }
 }
