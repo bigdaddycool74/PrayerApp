@@ -521,6 +521,7 @@ private final class MushafSurahHeaderCell: UITableViewCell {
 
     private let titleLabel = UILabel()
     private let bismillahLabel = UILabel()
+    private let bottomRule = UIView()
     private let stack = UIStackView()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -530,24 +531,34 @@ private final class MushafSurahHeaderCell: UITableViewCell {
         selectionStyle = .none
 
         titleLabel.textAlignment = .center
-        titleLabel.numberOfLines = 0
+        titleLabel.numberOfLines = 1
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.68
 
         bismillahLabel.textAlignment = .center
         bismillahLabel.numberOfLines = 0
 
+        bottomRule.translatesAutoresizingMaskIntoConstraints = false
+
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 10
+        stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.addArrangedSubview(titleLabel)
         stack.addArrangedSubview(bismillahLabel)
 
         contentView.addSubview(stack)
+        contentView.addSubview(bottomRule)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
-            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14),
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 18),
+            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -16),
             stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16)
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+
+            bottomRule.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
+            bottomRule.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
+            bottomRule.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            bottomRule.heightAnchor.constraint(equalToConstant: 0.75)
         ])
     }
 
@@ -557,9 +568,16 @@ private final class MushafSurahHeaderCell: UITableViewCell {
 
     func configure(surah: QuranSurah, config: MushafPageRenderConfig) {
         let baseColor: UIColor = config.isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
-        titleLabel.font = config.style.uiFont(size: CGFloat(config.fontSize + 8))
+        // Larger, majestic Surah title banner matching QuranMajeed's prominence
+        let titlePointSize = max(46.0, CGFloat(config.fontSize + 18))
+        titleLabel.font = config.style.uiFont(size: titlePointSize)
         titleLabel.textColor = baseColor
         titleLabel.text = surah.arabicName
+
+        bottomRule.isHidden = !config.showLineSeparators
+        bottomRule.backgroundColor = config.isDark
+            ? UIColor.white.withAlphaComponent(0.16)
+            : UIColor.black.withAlphaComponent(0.14)
 
         if surah.showsBismillahHeader {
             bismillahLabel.isHidden = false
@@ -1003,11 +1021,13 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
             }
             switch index.rows[indexPath.row] {
             case .surahHeader(let surah):
-                return surah.showsBismillahHeader ? 120 : 72
+                return surah.showsBismillahHeader ? 160 : 96
             case .mushafPage(_, let chunk, let footer):
-                let base = CGFloat(chunk.ayahs.count) * CGFloat(parent.config.fontSize) * (parent.config.showTranslation ? 5.2 : 2.9)
+                let totalChars = chunk.ayahs.reduce(0) { $0 + $1.uthmaniText.count }
+                let scale = CGFloat(parent.config.fontSize) / 32.0
+                let base = CGFloat(totalChars) * 0.62 * scale * scale * (parent.config.showTranslation ? 1.75 : 1.0)
                 let footerH: CGFloat = (parent.config.showPageNumbers && footer != nil) ? 36 : 0
-                return max(160, min(1400, base)) + footerH
+                return max(220, min(2200, base)) + footerH
             }
         }
 
@@ -1128,27 +1148,44 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
                 tv.setContentOffset(CGPoint(x: 0, y: topY), animated: animated)
                 exactScrollY = topY
             } else {
-                tv.scrollToRow(at: indexPath, at: .top, animated: animated)
+                // Pass 1: Scroll to row and force immediate cell materialization so UITableView learns real heights
+                tv.scrollToRow(at: indexPath, at: .top, animated: false)
+                tv.layoutIfNeeded()
+                // Pass 2: Re-snap to exact top of indexPath now that self-sized row heights are known (0pt drift!)
+                tv.scrollToRow(at: indexPath, at: .top, animated: false)
                 exactScrollY = tv.contentOffset.y
-            }
 
-            // Fine-scroll to exact line for mid-page Juz starts (e.g. 3:93, 5:82, 9:93) & bookmarks
-            if ayah > 1,
-               case .mushafPage(_, let chunk, _) = index.rows[row],
-               ayah != chunk.firstAyahNumber {
-                DispatchQueue.main.async { [weak self, weak tv] in
-                    guard let self, let tv,
-                          let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell,
-                          let match = cell.ayahOffsets.first(where: { $0.ayah == ayah }),
-                          match.location < cell.textView.textStorage.length else { return }
-                    let glyphIdx = cell.textView.layoutManager.glyphIndexForCharacter(at: match.location)
-                    let lineRect = cell.textView.layoutManager.lineFragmentRect(forGlyphAt: glyphIdx, effectiveRange: nil)
-                    if lineRect.minY > 8 {
-                        let maxOffset = max(0, tv.contentSize.height + tv.adjustedContentInset.bottom - tv.bounds.height)
-                        let fineY = min(maxOffset, tv.contentOffset.y + lineRect.minY)
-                        tv.setContentOffset(CGPoint(x: 0, y: fineY), animated: false)
-                        self.exactScrollY = fineY
+                // Pass 3: Confirm lock after next layout pass (eliminates 1-page drift on Juz 2..30 jumps!)
+                // and apply mid-page fine offset for Juz 4 (3:93), Juz 7 (5:82), Juz 11 (9:93), and bookmarks.
+                let isMidPageAyah: Bool = {
+                    if ayah > 1, case .mushafPage(_, let chunk, _) = index.rows[row] {
+                        return ayah != chunk.firstAyahNumber
                     }
+                    return false
+                }()
+
+                DispatchQueue.main.async { [weak self, weak tv] in
+                    guard let self, let tv, !tv.isTracking, !tv.isDragging else { return }
+                    tv.scrollToRow(at: indexPath, at: .top, animated: false)
+                    tv.layoutIfNeeded()
+                    let rowRect = tv.rectForRow(at: indexPath)
+                    var targetY = max(-tv.adjustedContentInset.top, rowRect.origin.y)
+
+                    if isMidPageAyah,
+                       let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell,
+                       let match = cell.ayahOffsets.first(where: { $0.ayah == ayah }),
+                       match.location < cell.textView.textStorage.length {
+                        let glyphIdx = cell.textView.layoutManager.glyphIndexForCharacter(at: match.location)
+                        let lineRect = cell.textView.layoutManager.lineFragmentRect(forGlyphAt: glyphIdx, effectiveRange: nil)
+                        if lineRect.minY > 4 {
+                            targetY += lineRect.minY
+                        }
+                    }
+
+                    let maxOffset = max(0, tv.contentSize.height + tv.adjustedContentInset.bottom - tv.bounds.height)
+                    let finalY = min(maxOffset, targetY)
+                    tv.setContentOffset(CGPoint(x: 0, y: finalY), animated: false)
+                    self.exactScrollY = finalY
                 }
             }
 
@@ -1753,7 +1790,7 @@ struct QuranReaderView: View {
                 LazyVStack(spacing: 12) {
                     VStack(spacing: 6) {
                         Text(surah.arabicName)
-                            .font(quranManager.scriptStyle.swiftUIFont(size: CGFloat(quranManager.fontSize + 6)))
+                            .font(quranManager.scriptStyle.swiftUIFont(size: CGFloat(max(44, quranManager.fontSize + 16))))
                             .foregroundStyle(primaryText)
                         Text("\(surah.englishName) — \(surah.englishTranslation)")
                             .font(.subheadline.weight(.semibold))

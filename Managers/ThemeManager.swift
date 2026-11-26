@@ -51,11 +51,11 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 final class ThemeManager: ObservableObject {
     /// Semantic incremental version number.
     static let appVersion: String = {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.25"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.26"
     }()
 
     static let buildNumber: String = {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "25"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "26"
     }()
 
     @AppStorage("appearanceMode") var appearanceModeRaw: String = AppearanceMode.night.rawValue {
