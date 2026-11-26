@@ -26,7 +26,17 @@ private struct ReaderPrayerStatusStrip: View {
     }
 }
 
-// MARK: - Custom UITextView With Viewport-Only Horizontal Line Separators (120fps Safe)
+// MARK: - Right-Margin Juz / Hizb / Sajda Indicator Model
+
+struct MushafMarginMarker: Equatable {
+    let charLocation: Int
+    let topLine: String
+    let bottomLine: String?
+    let isJuzStart: Bool
+    let isSajda: Bool
+}
+
+// MARK: - Custom UITextView With Viewport-Only Horizontal Line Separators & Right-Margin Juz/Hizb Labels
 
 final class MushafLineTextView: UITextView {
     var showsLineSeparators: Bool = true {
@@ -43,35 +53,104 @@ final class MushafLineTextView: UITextView {
         }
     }
 
+    var showsMarginInfo: Bool = true
+    var marginMarkers: [MushafMarginMarker] = []
+    var marginAccentColor: UIColor = .white
+    var marginMutedColor: UIColor = UIColor.white.withAlphaComponent(0.62)
+
     override func draw(_ rect: CGRect) {
         super.draw(rect)
-        guard showsLineSeparators, textStorage.length > 0 else { return }
-
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        ctx.saveGState()
-        ctx.setStrokeColor(separatorColor.cgColor)
-        ctx.setLineWidth(0.75)
+        guard textStorage.length > 0 else { return }
 
         let insetTop = textContainerInset.top
         let insetLeft = textContainerInset.left
-        // Enumerate ONLY the glyphs intersecting the visible draw rect (O(visible lines), not entire surah!)
-        let containerRect = rect
-            .offsetBy(dx: -insetLeft, dy: -insetTop)
-            .insetBy(dx: 0, dy: -40)
-        let visibleGlyphRange = layoutManager.glyphRange(forBoundingRect: containerRect, in: textContainer)
-        let horizontalInset: CGFloat = 14
 
-        if visibleGlyphRange.length > 0 {
-            layoutManager.enumerateLineFragments(forGlyphRange: visibleGlyphRange) { lineRect, _, _, _, _ in
-                let y = lineRect.maxY + insetTop + 2
-                guard y >= rect.minY - 4 && y <= rect.maxY + 4 else { return }
-                ctx.move(to: CGPoint(x: horizontalInset, y: y))
-                ctx.addLine(to: CGPoint(x: self.bounds.width - horizontalInset, y: y))
-                ctx.strokePath()
+        if showsLineSeparators, let ctx = UIGraphicsGetCurrentContext() {
+            ctx.saveGState()
+            ctx.setStrokeColor(separatorColor.cgColor)
+            ctx.setLineWidth(0.75)
+
+            // Enumerate ONLY the glyphs intersecting the visible draw rect (O(visible lines), not entire surah!)
+            let containerRect = rect
+                .offsetBy(dx: -insetLeft, dy: -insetTop)
+                .insetBy(dx: 0, dy: -40)
+            let visibleGlyphRange = layoutManager.glyphRange(forBoundingRect: containerRect, in: textContainer)
+            let horizontalInset: CGFloat = 14
+
+            if visibleGlyphRange.length > 0 {
+                layoutManager.enumerateLineFragments(forGlyphRange: visibleGlyphRange) { lineRect, _, _, _, _ in
+                    let y = lineRect.maxY + insetTop + 2
+                    guard y >= rect.minY - 4 && y <= rect.maxY + 4 else { return }
+                    ctx.move(to: CGPoint(x: horizontalInset, y: y))
+                    ctx.addLine(to: CGPoint(x: self.bounds.width - horizontalInset, y: y))
+                    ctx.strokePath()
+                }
             }
+
+            ctx.restoreGState()
         }
 
-        ctx.restoreGState()
+        // Draw authentic QuranMajeed-style right-margin Juz / Hizb / Sajda indicators aligned to exact line
+        if showsMarginInfo && !marginMarkers.isEmpty {
+            let para = NSMutableParagraphStyle()
+            para.alignment = .center
+            para.baseWritingDirection = .rightToLeft
+            para.lineBreakMode = .byTruncatingTail
+
+            let marginWidth: CGFloat = 56
+            let marginX = bounds.width - marginWidth - 3
+
+            for marker in marginMarkers {
+                guard marker.charLocation < textStorage.length else { continue }
+                let glyphIdx = layoutManager.glyphIndexForCharacter(at: marker.charLocation)
+                let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIdx, effectiveRange: nil)
+                guard !lineRect.isEmpty else { continue }
+
+                let centerY = lineRect.midY + insetTop
+                guard centerY >= rect.minY - 36 && centerY <= rect.maxY + 36 else { continue }
+
+                let topFont: UIFont = marker.isJuzStart
+                    ? UIFont.systemFont(ofSize: 11.5, weight: .bold)
+                    : (marker.isSajda ? UIFont.systemFont(ofSize: 11.5, weight: .bold) : UIFont.systemFont(ofSize: 10.0, weight: .semibold))
+                let topColor: UIColor = marker.isSajda
+                    ? UIColor.systemOrange
+                    : (marker.isJuzStart ? marginAccentColor : marginMutedColor)
+
+                let topAttrs: [NSAttributedString.Key: Any] = [
+                    .font: topFont,
+                    .foregroundColor: topColor,
+                    .paragraphStyle: para
+                ]
+
+                if let bottomLine = marker.bottomLine {
+                    let bottomFont = UIFont.systemFont(ofSize: 10.0, weight: .medium)
+                    let bottomColor: UIColor = marker.isSajda ? UIColor.systemOrange : marginMutedColor
+                    let bottomAttrs: [NSAttributedString.Key: Any] = [
+                        .font: bottomFont,
+                        .foregroundColor: bottomColor,
+                        .paragraphStyle: para
+                    ]
+                    let topH: CGFloat = 15
+                    let botH: CGFloat = 14
+                    let totalH = topH + botH + 1
+                    let startY = centerY - totalH / 2.0
+                    (marker.topLine as NSString).draw(
+                        in: CGRect(x: marginX, y: startY, width: marginWidth, height: topH),
+                        withAttributes: topAttrs
+                    )
+                    (bottomLine as NSString).draw(
+                        in: CGRect(x: marginX, y: startY + topH + 1, width: marginWidth, height: botH),
+                        withAttributes: bottomAttrs
+                    )
+                } else {
+                    let h: CGFloat = 16
+                    (marker.topLine as NSString).draw(
+                        in: CGRect(x: marginX, y: centerY - h / 2.0, width: marginWidth, height: h),
+                        withAttributes: topAttrs
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -80,19 +159,38 @@ final class MushafLineTextView: UITextView {
 private struct QuranMushafPageChunk: Equatable {
     let pageNumber: Int
     let ayahs: [QuranAyah]
+    let precedingJuz: Int
+    let precedingHizbQuarter: Int
 
     var firstAyahNumber: Int { ayahs.first?.number ?? 1 }
     var lastAyahNumber: Int { ayahs.last?.number ?? 1 }
 
-    static func chunks(for surah: QuranSurah) -> [QuranMushafPageChunk] {
+    static func chunks(
+        for surah: QuranSurah,
+        previousSurahLastJuz: Int,
+        previousSurahLastHizbQuarter: Int
+    ) -> [QuranMushafPageChunk] {
         var result: [QuranMushafPageChunk] = []
         var currentPage = -1
         var bucket: [QuranAyah] = []
+        var chunkPrecedingJuz = previousSurahLastJuz
+        var chunkPrecedingHizbQ = previousSurahLastHizbQuarter
 
         for ayah in surah.ayahs {
             if ayah.page != currentPage {
                 if !bucket.isEmpty {
-                    result.append(QuranMushafPageChunk(pageNumber: currentPage, ayahs: bucket))
+                    result.append(
+                        QuranMushafPageChunk(
+                            pageNumber: currentPage,
+                            ayahs: bucket,
+                            precedingJuz: chunkPrecedingJuz,
+                            precedingHizbQuarter: chunkPrecedingHizbQ
+                        )
+                    )
+                    if let last = bucket.last {
+                        chunkPrecedingJuz = last.juz
+                        chunkPrecedingHizbQ = last.hizbQuarter
+                    }
                     bucket.removeAll(keepingCapacity: true)
                 }
                 currentPage = ayah.page
@@ -100,7 +198,14 @@ private struct QuranMushafPageChunk: Equatable {
             bucket.append(ayah)
         }
         if !bucket.isEmpty {
-            result.append(QuranMushafPageChunk(pageNumber: currentPage, ayahs: bucket))
+            result.append(
+                QuranMushafPageChunk(
+                    pageNumber: currentPage,
+                    ayahs: bucket,
+                    precedingJuz: chunkPrecedingJuz,
+                    precedingHizbQuarter: chunkPrecedingHizbQ
+                )
+            )
         }
         return result
     }
@@ -113,6 +218,7 @@ private struct MushafPageRenderConfig: Equatable {
     let fontSize: Double
     let showTranslation: Bool
     let showLineSeparators: Bool
+    let showHizbInfo: Bool
     let isDark: Bool
     let accentRaw: String
     let accentUIColor: UIColor
@@ -124,29 +230,36 @@ private struct MushafPageRenderConfig: Equatable {
             && Int(lhs.fontSize) == Int(rhs.fontSize)
             && lhs.showTranslation == rhs.showTranslation
             && lhs.showLineSeparators == rhs.showLineSeparators
+            && lhs.showHizbInfo == rhs.showHizbInfo
             && lhs.isDark == rhs.isDark
             && lhs.accentRaw == rhs.accentRaw
     }
 
     var styleKey: String {
-        "\(surahNumber)-\(style.rawValue)-\(isTajweed)-\(Int(fontSize))-\(showTranslation)-\(isDark)"
+        "\(surahNumber)-\(style.rawValue)-\(isTajweed)-\(Int(fontSize))-\(showTranslation)-\(showHizbInfo)-\(isDark)-\(accentRaw)"
     }
+}
+
+private struct CachedMushafPageContent {
+    let attributed: NSAttributedString
+    let offsets: [(ayah: Int, location: Int)]
+    let marginMarkers: [MushafMarginMarker]
 }
 
 private final class MushafPageCache {
     static let shared = MushafPageCache()
     private let lock = NSLock()
-    private var entries: [String: (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)])] = [:]
+    private var entries: [String: CachedMushafPageContent] = [:]
     private var order: [String] = []
     private let maxEntries = 100
 
-    func get(_ key: String) -> (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)])? {
+    func get(_ key: String) -> CachedMushafPageContent? {
         lock.lock()
         defer { lock.unlock() }
         return entries[key]
     }
 
-    func set(_ key: String, value: (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)])) {
+    func set(_ key: String, value: CachedMushafPageContent) {
         lock.lock()
         defer { lock.unlock() }
         if entries[key] == nil {
@@ -165,7 +278,7 @@ private final class MushafPageCache {
         chunk: QuranMushafPageChunk,
         config: MushafPageRenderConfig,
         screenScale: CGFloat
-    ) -> (attributed: NSAttributedString, offsets: [(ayah: Int, location: Int)]) {
+    ) -> CachedMushafPageContent {
         let key = "\(config.styleKey)-p\(chunk.pageNumber)-\(chunk.firstAyahNumber)"
         if let hit = get(key) {
             return hit
@@ -175,9 +288,11 @@ private final class MushafPageCache {
         result.beginEditing()
         var offsets: [(ayah: Int, location: Int)] = []
         offsets.reserveCapacity(chunk.ayahs.count)
+        var marginMarkers: [MushafMarginMarker] = []
 
         let arabicFont = config.style.uiFont(size: CGFloat(config.fontSize))
         let translationFont = UIFont.systemFont(ofSize: CGFloat(max(14, config.fontSize * 0.48)), weight: .regular)
+        let rosetteFont = UIFont.systemFont(ofSize: CGFloat(max(14, config.fontSize * 0.52)), weight: .regular)
         let baseColor: UIColor = config.isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
         let mutedColor: UIColor = config.isDark ? UIColor.white.withAlphaComponent(0.62) : UIColor.black.withAlphaComponent(0.55)
         let circleStrokeColor: UIColor = config.isDark ? UIColor.white.withAlphaComponent(0.75) : UIColor.black.withAlphaComponent(0.60)
@@ -207,9 +322,67 @@ private final class MushafPageCache {
         ]
 
         let newlineAttr = NSAttributedString(string: "\n")
+        var prevJuz = chunk.precedingJuz
+        var prevHizbQ = chunk.precedingHizbQuarter
 
         for ayah in chunk.ayahs {
-            offsets.append((ayah: ayah.number, location: result.length))
+            let ayahStartLocation = result.length
+            offsets.append((ayah: ayah.number, location: ayahStartLocation))
+
+            let isJuzTransition = (ayah.juz != prevJuz)
+            let isHizbQuarterTransition = (ayah.hizbQuarter != prevHizbQ)
+
+            if config.showHizbInfo {
+                if isJuzTransition || isHizbQuarterTransition {
+                    let hizbNum = ((ayah.hizbQuarter - 1) / 4) + 1
+                    let quarterIdx = (ayah.hizbQuarter - 1) % 4
+
+                    // Clean ornamental star/rosette (✽) right before the Juz/Hizb start ayah (matches QuranMajeed!)
+                    let rosetteAttrs: [NSAttributedString.Key: Any] = [
+                        .font: rosetteFont,
+                        .foregroundColor: isJuzTransition ? config.accentUIColor : baseColor.withAlphaComponent(0.85),
+                        .baselineOffset: CGFloat(config.fontSize * 0.08),
+                        .paragraphStyle: bodyPara
+                    ]
+                    result.append(NSAttributedString(string: "✽ ", attributes: rosetteAttrs))
+
+                    let topLine: String
+                    let bottomLine: String?
+                    if isJuzTransition {
+                        topLine = "الجزء \(QuranTextHelper.arabicNumerals(ayah.juz))"
+                        bottomLine = "الحزب \(QuranTextHelper.arabicNumerals(hizbNum))"
+                    } else if quarterIdx == 0 {
+                        topLine = "الحزب \(QuranTextHelper.arabicNumerals(hizbNum))"
+                        bottomLine = nil
+                    } else {
+                        topLine = quarterIdx == 1 ? "ربع" : (quarterIdx == 2 ? "نصف" : "٣/٤")
+                        bottomLine = "الحزب \(QuranTextHelper.arabicNumerals(hizbNum))"
+                    }
+
+                    marginMarkers.append(
+                        MushafMarginMarker(
+                            charLocation: ayahStartLocation,
+                            topLine: topLine,
+                            bottomLine: bottomLine,
+                            isJuzStart: isJuzTransition,
+                            isSajda: false
+                        )
+                    )
+                } else if ayah.isSajda {
+                    marginMarkers.append(
+                        MushafMarginMarker(
+                            charLocation: ayahStartLocation,
+                            topLine: "۩",
+                            bottomLine: "سجدة",
+                            isJuzStart: false,
+                            isSajda: true
+                        )
+                    )
+                }
+            }
+
+            prevJuz = ayah.juz
+            prevHizbQ = ayah.hizbQuarter
 
             if config.style.usesIndoPakText {
                 let rawText = QuranTextHelper.cleanedAyahText(
@@ -275,7 +448,7 @@ private final class MushafPageCache {
         }
 
         result.endEditing()
-        let built = (result, offsets)
+        let built = CachedMushafPageContent(attributed: result, offsets: offsets, marginMarkers: marginMarkers)
         set(key, value: built)
         return built
     }
@@ -376,17 +549,26 @@ private final class MushafPageTableCell: UITableViewCell {
     }
 
     func configure(
-        attributedText: NSAttributedString,
-        offsets: [(ayah: Int, location: Int)],
-        showLineSeparators: Bool,
-        isDark: Bool
+        content: CachedMushafPageContent,
+        config: MushafPageRenderConfig
     ) {
-        ayahOffsets = offsets
-        textView.showsLineSeparators = showLineSeparators
-        textView.separatorColor = isDark
+        ayahOffsets = content.offsets
+        textView.showsLineSeparators = config.showLineSeparators
+        textView.separatorColor = config.isDark
             ? UIColor.white.withAlphaComponent(0.14)
             : UIColor.black.withAlphaComponent(0.12)
-        textView.attributedText = attributedText
+        textView.showsMarginInfo = config.showHizbInfo
+        textView.marginMarkers = content.marginMarkers
+        textView.marginAccentColor = config.accentUIColor
+        textView.marginMutedColor = config.isDark
+            ? UIColor.white.withAlphaComponent(0.62)
+            : UIColor.black.withAlphaComponent(0.55)
+        // Reserve a clean 62pt right margin gutter when Show Hizb Info is enabled so Juz/Hizb labels never touch Arabic text
+        let desiredRightInset: CGFloat = config.showHizbInfo ? 62 : 16
+        if textView.textContainerInset.right != desiredRightInset {
+            textView.textContainerInset = UIEdgeInsets(top: 2, left: 14, bottom: 2, right: desiredRightInset)
+        }
+        textView.attributedText = content.attributed
         textView.setNeedsDisplay()
     }
 }
@@ -395,6 +577,8 @@ private final class MushafPageTableCell: UITableViewCell {
 
 private struct SmoothMushafPageTableView: UIViewRepresentable {
     let surah: QuranSurah
+    let previousSurahLastJuz: Int
+    let previousSurahLastHizbQuarter: Int
     let config: MushafPageRenderConfig
     let initialScrollFraction: Double
     let targetAyahToJump: Int?
@@ -431,7 +615,11 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
 
         context.coordinator.tableView = tableView
         context.coordinator.screenScale = UIScreen.main.scale
-        context.coordinator.pageChunks = QuranMushafPageChunk.chunks(for: surah)
+        context.coordinator.pageChunks = QuranMushafPageChunk.chunks(
+            for: surah,
+            previousSurahLastJuz: previousSurahLastJuz,
+            previousSurahLastHizbQuarter: previousSurahLastHizbQuarter
+        )
         context.coordinator.lastConfig = config
         context.coordinator.lastNavigationToken = navigationToken
         context.coordinator.applyInitialScrollIfNeeded()
@@ -452,7 +640,11 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
             context.coordinator.lastConfig = config
             context.coordinator.cachedRowHeights.removeAll(keepingCapacity: true)
             if surahChanged {
-                context.coordinator.pageChunks = QuranMushafPageChunk.chunks(for: surah)
+                context.coordinator.pageChunks = QuranMushafPageChunk.chunks(
+                    for: surah,
+                    previousSurahLastJuz: previousSurahLastJuz,
+                    previousSurahLastHizbQuarter: previousSurahLastHizbQuarter
+                )
                 context.coordinator.hasAppliedInitialScroll = false
                 context.coordinator.lastJumpedAyah = nil
                 context.coordinator.lastReportedAyah = targetAyahToJump ?? 1
@@ -542,12 +734,7 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
                 config: parent.config,
                 screenScale: screenScale
             )
-            cell.configure(
-                attributedText: built.attributed,
-                offsets: built.offsets,
-                showLineSeparators: parent.config.showLineSeparators,
-                isDark: parent.config.isDark
-            )
+            cell.configure(content: built, config: parent.config)
             return cell
         }
 
@@ -635,7 +822,28 @@ private struct SmoothMushafPageTableView: UIViewRepresentable {
                 ayahNumber >= chunk.firstAyahNumber && ayahNumber <= chunk.lastAyahNumber
             } ?? 0
             let row = pageIdx + 1
-            tv.scrollToRow(at: IndexPath(row: row, section: 0), at: .top, animated: animated)
+            let indexPath = IndexPath(row: row, section: 0)
+            tv.scrollToRow(at: indexPath, at: .top, animated: animated)
+
+            // If jumping to a mid-page ayah (e.g. Juz 4 3:93, Juz 7 5:82, Juz 11 9:93, or a bookmark),
+            // fine-scroll right to the exact line where that ayah begins!
+            if ayahNumber != pageChunks[pageIdx].firstAyahNumber {
+                DispatchQueue.main.async { [weak self, weak tv] in
+                    guard let self, let tv,
+                          let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell,
+                          let match = cell.ayahOffsets.first(where: { $0.ayah == ayahNumber }),
+                          match.location < cell.textView.textStorage.length else { return }
+                    let glyphIdx = cell.textView.layoutManager.glyphIndexForCharacter(at: match.location)
+                    let lineRect = cell.textView.layoutManager.lineFragmentRect(forGlyphAt: glyphIdx, effectiveRange: nil)
+                    if lineRect.minY > 8 {
+                        let maxOffset = max(0, tv.contentSize.height + tv.adjustedContentInset.bottom - tv.bounds.height)
+                        let fineY = min(maxOffset, tv.contentOffset.y + lineRect.minY)
+                        tv.setContentOffset(CGPoint(x: 0, y: fineY), animated: false)
+                        self.exactScrollY = fineY
+                    }
+                }
+            }
+
             exactScrollY = tv.contentOffset.y
             lastReportedAyah = ayahNumber
             parent.onVisibleAyahChanged(ayahNumber)
@@ -904,6 +1112,7 @@ struct QuranReaderView: View {
                 // 3. Main Reading Surface
                 if let surah {
                     if quranManager.readingLayout == .mushafLines {
+                        let prevSurahLastAyah = surah.number > 1 ? quranManager.surah(number: surah.number - 1)?.ayahs.last : nil
                         let pageConfig = MushafPageRenderConfig(
                             surahNumber: surah.number,
                             style: quranManager.scriptStyle,
@@ -911,12 +1120,15 @@ struct QuranReaderView: View {
                             fontSize: quranManager.fontSize,
                             showTranslation: quranManager.showTranslation,
                             showLineSeparators: quranManager.showLineSeparators,
+                            showHizbInfo: quranManager.showHizbInfo,
                             isDark: isDark,
                             accentRaw: themeManager.accentTheme.rawValue,
                             accentUIColor: UIColor(accent)
                         )
                         SmoothMushafPageTableView(
                             surah: surah,
+                            previousSurahLastJuz: prevSurahLastAyah?.juz ?? 0,
+                            previousSurahLastHizbQuarter: prevSurahLastAyah?.hizbQuarter ?? 0,
                             config: pageConfig,
                             initialScrollFraction: initialScrollFraction,
                             targetAyahToJump: jumpTargetAyah,
@@ -1220,6 +1432,7 @@ struct QuranReaderView: View {
     ) -> some View {
         let baseUIColor: UIColor = isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
         let uiFont = quranManager.scriptStyle.uiFont(size: CGFloat(quranManager.fontSize))
+        let prevSurahLastAyah = surah.number > 1 ? quranManager.surah(number: surah.number - 1)?.ayahs.last : nil
 
         return ScrollViewReader { proxy in
             ScrollView(showsIndicators: true) {
@@ -1251,6 +1464,12 @@ struct QuranReaderView: View {
                     ForEach(surah.ayahs) { ayah in
                         let isMarked = quranManager.isBookmarked(surahNumber: surah.number, ayahNumber: ayah.number)
                         let rawText = quranManager.displayText(for: ayah, in: surah.number)
+                        let prevAyah: QuranAyah? = ayah.number > 1
+                            ? (ayah.number - 2 < surah.ayahs.count ? surah.ayahs[ayah.number - 2] : nil)
+                            : prevSurahLastAyah
+                        let isJuzStart = (prevAyah == nil) || (ayah.juz != prevAyah!.juz)
+                        let isHizbQStart = (prevAyah == nil) || (ayah.hizbQuarter != prevAyah!.hizbQuarter)
+                        let hizbNum = ((ayah.hizbQuarter - 1) / 4) + 1
 
                         VStack(alignment: .trailing, spacing: 12) {
                             HStack {
@@ -1267,6 +1486,22 @@ struct QuranReaderView: View {
                                 Text("\(surah.number):\(ayah.number)")
                                     .font(.caption.weight(.bold).monospacedDigit())
                                     .foregroundStyle(accent)
+
+                                if quranManager.showHizbInfo && isJuzStart {
+                                    Text("✽ الجزء \(QuranTextHelper.arabicNumerals(ayah.juz)) • الحزب \(QuranTextHelper.arabicNumerals(hizbNum))")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(accent)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(accent.opacity(0.14), in: Capsule())
+                                } else if quranManager.showHizbInfo && isHizbQStart {
+                                    Text("✽ الحزب \(QuranTextHelper.arabicNumerals(hizbNum))")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(secondaryText)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(primaryText.opacity(0.06), in: Capsule())
+                                }
 
                                 if quranManager.showHizbInfo && ayah.isSajda {
                                     Text("۩ Sajda")
