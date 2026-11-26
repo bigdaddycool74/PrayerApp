@@ -264,7 +264,8 @@ private struct MushafPageRenderConfig: Equatable {
     let style: QuranScriptStyle
     let isTajweed: Bool
     let fontSize: Double
-    let showTranslation: Bool
+    let translationMode: QuranTranslationDisplayMode
+    let translationFontSize: Double
     let showLineSeparators: Bool
     let showPageNumbers: Bool
     let showHizbInfo: Bool
@@ -276,7 +277,8 @@ private struct MushafPageRenderConfig: Equatable {
         lhs.style == rhs.style
             && lhs.isTajweed == rhs.isTajweed
             && Int(lhs.fontSize) == Int(rhs.fontSize)
-            && lhs.showTranslation == rhs.showTranslation
+            && lhs.translationMode == rhs.translationMode
+            && Int(lhs.translationFontSize) == Int(rhs.translationFontSize)
             && lhs.showLineSeparators == rhs.showLineSeparators
             && lhs.showPageNumbers == rhs.showPageNumbers
             && lhs.showHizbInfo == rhs.showHizbInfo
@@ -285,7 +287,7 @@ private struct MushafPageRenderConfig: Equatable {
     }
 
     var styleKey: String {
-        "\(style.rawValue)-\(isTajweed)-\(Int(fontSize))-\(showTranslation)-\(showHizbInfo)-\(isDark)-\(accentRaw)"
+        "\(style.rawValue)-\(isTajweed)-\(Int(fontSize))-\(translationMode.rawValue)-\(Int(translationFontSize))-\(showHizbInfo)-\(isDark)-\(accentRaw)"
     }
 }
 
@@ -343,22 +345,40 @@ private final class MushafPageCache {
         var marginMarkers: [MushafMarginMarker] = []
 
         let arabicFont = config.style.uiFont(size: CGFloat(config.fontSize))
-        let translationFont = UIFont.systemFont(ofSize: CGFloat(max(14, config.fontSize * 0.48)), weight: .regular)
+        let translationPt = CGFloat(max(12, min(28, config.translationFontSize)))
+        let translationFont = UIFont.systemFont(ofSize: translationPt, weight: .regular)
+        let translitFont = UIFont.italicSystemFont(ofSize: translationPt)
         let rosetteFont = UIFont.systemFont(ofSize: CGFloat(max(14, config.fontSize * 0.52)), weight: .regular)
         let baseColor: UIColor = config.isDark ? .white : UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)
-        let mutedColor: UIColor = config.isDark ? UIColor.white.withAlphaComponent(0.62) : UIColor.black.withAlphaComponent(0.55)
+        let mutedColor: UIColor = config.isDark ? UIColor.white.withAlphaComponent(0.68) : UIColor.black.withAlphaComponent(0.62)
+        let translitColor: UIColor = config.isDark
+            ? config.accentUIColor.withAlphaComponent(0.90)
+            : config.accentUIColor.withAlphaComponent(0.92)
         let circleStrokeColor: UIColor = config.isDark ? UIColor.white.withAlphaComponent(0.75) : UIColor.black.withAlphaComponent(0.60)
 
+        let showsExtraText = config.translationMode.isEnabled
         let bodyPara = NSMutableParagraphStyle()
         bodyPara.alignment = .right
         bodyPara.baseWritingDirection = .rightToLeft
         bodyPara.lineSpacing = CGFloat(max(14, config.fontSize * 0.52))
-        bodyPara.paragraphSpacing = config.showTranslation ? 8 : 4
+        bodyPara.paragraphSpacing = showsExtraText ? 8 : 4
 
         let bodyAttrs: [NSAttributedString.Key: Any] = [
             .font: arabicFont,
             .foregroundColor: baseColor,
             .paragraphStyle: bodyPara
+        ]
+
+        let translitPara = NSMutableParagraphStyle()
+        translitPara.alignment = .left
+        translitPara.baseWritingDirection = .leftToRight
+        translitPara.lineSpacing = 3
+        translitPara.paragraphSpacing = config.translationMode.showsTranslation ? 6 : 16
+
+        let translitAttrs: [NSAttributedString.Key: Any] = [
+            .font: translitFont,
+            .foregroundColor: translitColor,
+            .paragraphStyle: translitPara
         ]
 
         let transPara = NSMutableParagraphStyle()
@@ -493,12 +513,20 @@ private final class MushafPageCache {
             result.append(badge)
             result.addAttribute(.paragraphStyle, value: bodyPara, range: NSRange(location: badgeStart, length: badge.length))
 
-            // Record exact UTF-16 range of this Arabic ayah (including its circle badge) for live audio highlighting!
+            // Record exact UTF-16 range of this Arabic ayah (including its circle badge) for live audio & Tafsir highlighting!
             let ayahLength = max(0, result.length - ayahStartLocation)
             ayahRanges[ayah.number] = NSRange(location: ayahStartLocation, length: ayahLength)
 
-            if config.showTranslation {
+            if config.translationMode.showsTransliteration && !ayah.transliterationText.isEmpty {
                 result.append(newlineAttr)
+                let prefix = config.translationMode.showsTranslation ? "" : "\(ayah.number). "
+                result.append(NSAttributedString(string: "\(prefix)\(ayah.transliterationText)\n", attributes: translitAttrs))
+            }
+
+            if config.translationMode.showsTranslation {
+                if !(config.translationMode.showsTransliteration && !ayah.transliterationText.isEmpty) {
+                    result.append(newlineAttr)
+                }
                 result.append(NSAttributedString(string: "\(ayah.number). \(ayah.englishText)\n", attributes: transAttrs))
             }
         }
@@ -855,9 +883,10 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
     let initialSurahNumber: Int
     let initialAyahNumber: Int
     let config: MushafPageRenderConfig
-    let playingSurahNumber: Int?
-    let playingAyahNumber: Int?
+    let highlightedSurahNumber: Int?
+    let highlightedAyahNumber: Int?
     let isAudioPlaying: Bool
+    let isTafsirActive: Bool
     let isAutoScrolling: Bool
     let isAutoScrollPaused: Bool
     let pointsPerSecond: CGFloat
@@ -866,6 +895,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
     let onPersistPosition: (Int, Int, Double) -> Void
     let onUserManualDrag: () -> Void
     let onReachedEnd: () -> Void
+    let onAyahTapped: (Int, Int) -> Void
     let onCanvasTap: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -883,7 +913,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
         tableView.contentInsetAdjustmentBehavior = .never
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 460
-        tableView.contentInset = UIEdgeInsets(top: 4, left: 0, bottom: 150, right: 0)
+        tableView.contentInset = UIEdgeInsets(top: 4, left: 0, bottom: isTafsirActive ? 28 : 150, right: 0)
         tableView.register(MushafSurahHeaderCell.self, forCellReuseIdentifier: MushafSurahHeaderCell.reuseId)
         tableView.register(MushafPageTableCell.self, forCellReuseIdentifier: MushafPageTableCell.reuseId)
         tableView.dataSource = context.coordinator
@@ -900,14 +930,19 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
         context.coordinator.lastConfig = config
         context.coordinator.lastReportedSurah = initialSurahNumber
         context.coordinator.lastReportedAyah = initialAyahNumber
-        context.coordinator.lastHighlightedSurah = playingSurahNumber
-        context.coordinator.lastHighlightedAyah = playingAyahNumber
+        context.coordinator.lastHighlightedSurah = highlightedSurahNumber
+        context.coordinator.lastHighlightedAyah = highlightedAyahNumber
         context.coordinator.applyInitialScrollIfNeeded()
         return tableView
     }
 
     func updateUIView(_ uiView: UITableView, context: Context) {
         context.coordinator.parent = self
+
+        let desiredBottomInset: CGFloat = isTafsirActive ? 28 : 150
+        if abs(uiView.contentInset.bottom - desiredBottomInset) > 1 {
+            uiView.contentInset.bottom = desiredBottomInset
+        }
 
         // Rebuild index only if surahs finished loading asynchronously
         if context.coordinator.index.rows.isEmpty && !allSurahs.isEmpty {
@@ -934,17 +969,17 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
             }
         }
 
-        // Instant < 0.2ms audio highlight update + smooth auto-scroll follow when recitation advances!
-        let playingKeyChanged = (context.coordinator.lastHighlightedSurah != playingSurahNumber)
-            || (context.coordinator.lastHighlightedAyah != playingAyahNumber)
-        if playingKeyChanged {
-            context.coordinator.lastHighlightedSurah = playingSurahNumber
-            context.coordinator.lastHighlightedAyah = playingAyahNumber
+        // Instant < 0.2ms ayah highlight update + smooth auto-scroll follow when recitation advances!
+        let highlightKeyChanged = (context.coordinator.lastHighlightedSurah != highlightedSurahNumber)
+            || (context.coordinator.lastHighlightedAyah != highlightedAyahNumber)
+        if highlightKeyChanged {
+            context.coordinator.lastHighlightedSurah = highlightedSurahNumber
+            context.coordinator.lastHighlightedAyah = highlightedAyahNumber
             context.coordinator.refreshVisibleHighlights()
 
             if isAudioPlaying,
-               let pSurah = playingSurahNumber,
-               let pAyah = playingAyahNumber,
+               let pSurah = highlightedSurahNumber,
+               let pAyah = highlightedAyahNumber,
                !uiView.isTracking,
                !uiView.isDragging {
                 context.coordinator.followPlayingAyah(surah: pSurah, ayah: pAyah)
@@ -1008,8 +1043,8 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
                     surahNumber: surah.number,
                     content: built,
                     pageFooterNumber: pageFooterNumber,
-                    playingSurah: parent.playingSurahNumber,
-                    playingAyah: parent.playingAyahNumber,
+                    playingSurah: parent.highlightedSurahNumber,
+                    playingAyah: parent.highlightedAyahNumber,
                     config: parent.config
                 )
                 return cell
@@ -1053,9 +1088,15 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
             case .mushafPage(_, let chunk, let footer):
                 let totalChars = chunk.ayahs.reduce(0) { $0 + $1.uthmaniText.count }
                 let scale = CGFloat(parent.config.fontSize) / 32.0
-                let base = CGFloat(totalChars) * 0.62 * scale * scale * (parent.config.showTranslation ? 1.75 : 1.0)
+                let extraMultiplier: CGFloat
+                switch parent.config.translationMode {
+                case .none: extraMultiplier = 1.0
+                case .translationOnly, .transliterationOnly: extraMultiplier = 1.72
+                case .both: extraMultiplier = 2.38
+                }
+                let base = CGFloat(totalChars) * 0.62 * scale * scale * extraMultiplier
                 let footerH: CGFloat = (parent.config.showPageNumbers && footer != nil) ? 36 : 0
-                return max(220, min(2200, base)) + footerH
+                return max(220, min(2600, base)) + footerH
             }
         }
 
@@ -1071,8 +1112,8 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
             guard let tv = tableView else { return }
             for case let cell as MushafPageTableCell in tv.visibleCells {
                 cell.updateHighlight(
-                    playingSurah: parent.playingSurahNumber,
-                    playingAyah: parent.playingAyahNumber,
+                    playingSurah: parent.highlightedSurahNumber,
+                    playingAyah: parent.highlightedAyahNumber,
                     isDark: parent.config.isDark,
                     accentColor: parent.config.accentUIColor
                 )
@@ -1126,8 +1167,8 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak tv] in
                 guard let self, let tv,
                       self.parent.isAudioPlaying,
-                      self.parent.playingSurahNumber == surah,
-                      self.parent.playingAyahNumber == ayah,
+                      self.parent.highlightedSurahNumber == surah,
+                      self.parent.highlightedAyahNumber == ayah,
                       !tv.isTracking, !tv.isDragging else { return }
                 self.exactScrollY = tv.contentOffset.y
                 if ayah > 1,
@@ -1296,9 +1337,38 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
         // MARK: - UIScrollViewDelegate
 
         @objc func handleCanvasTap(_ gesture: UITapGestureRecognizer) {
-            if gesture.state == .ended {
-                parent.onCanvasTap()
+            guard gesture.state == .ended else { return }
+            if parent.isTafsirActive, let tv = tableView {
+                let point = gesture.location(in: tv)
+                if let indexPath = tv.indexPathForRow(at: point),
+                   let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell,
+                   !cell.ayahOffsets.isEmpty {
+                    let localPoint = tv.convert(point, to: cell.textView)
+                    let textPoint = CGPoint(
+                        x: max(0, localPoint.x - cell.textView.textContainerInset.left),
+                        y: max(0, localPoint.y - cell.textView.textContainerInset.top)
+                    )
+                    let charIndex = cell.textView.layoutManager.characterIndex(
+                        for: textPoint,
+                        in: cell.textView.textContainer,
+                        fractionOfDistanceBetweenInsertionPoints: nil
+                    )
+                    var lo = 0
+                    var hi = cell.ayahOffsets.count - 1
+                    var foundIdx = 0
+                    while lo <= hi {
+                        let mid = (lo + hi) / 2
+                        if cell.ayahOffsets[mid].location <= charIndex {
+                            foundIdx = mid
+                            lo = mid + 1
+                        } else {
+                            hi = mid - 1
+                        }
+                    }
+                    parent.onAyahTapped(cell.surahNumber, cell.ayahOffsets[foundIdx].ayah)
+                }
             }
+            parent.onCanvasTap()
         }
 
         func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
@@ -1442,7 +1512,38 @@ private struct AirPlayRoutePickerButton: UIViewRepresentable {
     }
 }
 
-// MARK: - Full-Screen Quran Reader View (Mushaf Lines + Verse Cards + 120fps Auto-Scroll)
+/// QuranMajeed-style dual-wave center drag handle for the resizable Tafsir split-pane divider.
+private struct TafsirWaveHandle: View {
+    let color: Color
+
+    var body: some View {
+        ZStack {
+            wavePath(offsetY: -2.2)
+                .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            wavePath(offsetY: 2.2)
+                .stroke(color.opacity(0.65), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 38, height: 14)
+    }
+
+    private func wavePath(offsetY: CGFloat) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: 1, y: 7 + offsetY))
+            p.addCurve(
+                to: CGPoint(x: 19, y: 7 + offsetY),
+                control1: CGPoint(x: 7, y: 1.5 + offsetY),
+                control2: CGPoint(x: 13, y: 1.5 + offsetY)
+            )
+            p.addCurve(
+                to: CGPoint(x: 37, y: 7 + offsetY),
+                control1: CGPoint(x: 25, y: 12.5 + offsetY),
+                control2: CGPoint(x: 31, y: 12.5 + offsetY)
+            )
+        }
+    }
+}
+
+// MARK: - Full-Screen Quran Reader View (Mushaf Lines + Verse Cards + 120fps Auto-Scroll + Draggable Tafsir)
 
 struct QuranReaderView: View {
     @EnvironmentObject private var quranManager: QuranManager
@@ -1464,8 +1565,16 @@ struct QuranReaderView: View {
     @State private var isAutoScrollPaused: Bool = false
     @State private var scrollFractionForUI: Double = 0
 
-    // Draft font size for buttery 120fps slider dragging (commits on finger lift)
+    // Draft font sizes for buttery 120fps slider dragging (commits on finger lift)
     @State private var draftFontSize: Double = 32
+    @State private var draftTranslationFontSize: Double = 15
+    @State private var draftTafsirFontSize: Double = 22
+
+    // Resizable Split-Pane Tafsir State (Screens 2–4: drag divider up/down!)
+    @State private var tafsirSelectedSurah: Int? = nil
+    @State private var tafsirSelectedAyah: Int? = nil
+    @State private var draftTafsirFraction: Double = 0.36
+    @State private var dragStartTafsirFraction: Double? = nil
 
     // Reader Audio Player Auto-Hide (hides after 3s, tap screen to bring back!)
     @State private var isAudioPlayerBarVisible: Bool = true
@@ -1508,6 +1617,30 @@ struct QuranReaderView: View {
         quranManager.ayah(surahNumber: currentSurahNumber, ayahNumber: currentVisibleAyah) ?? surah?.ayahs.first
     }
 
+    private var isTafsirVisible: Bool {
+        quranManager.selectedTafsir != .none
+    }
+
+    /// The active Surah shown in the bottom Tafsir pane (follows audio if playing, else tapped ayah, else top visible ayah).
+    private var activeTafsirSurah: Int {
+        if audioManager.isPlaying, let pSurah = audioManager.currentSurahNumber {
+            return pSurah
+        }
+        return tafsirSelectedSurah ?? currentSurahNumber
+    }
+
+    /// The active Ayah shown in the bottom Tafsir pane.
+    private var activeTafsirAyah: Int {
+        if audioManager.isPlaying, let pAyah = audioManager.currentPlayingAyah {
+            return pAyah
+        }
+        return tafsirSelectedAyah ?? currentVisibleAyah
+    }
+
+    private var tafsirSyncKey: String {
+        "\(quranManager.selectedTafsir.rawValue)-\(activeTafsirSurah)-\(activeTafsirAyah)"
+    }
+
     /// Maps `minutesPerJuz` (5...120) into smooth scroll speed in points/sec.
     private var autoScrollPointsPerSecond: CGFloat {
         let pace = max(5.0, min(120.0, quranManager.minutesPerJuz))
@@ -1546,79 +1679,112 @@ struct QuranReaderView: View {
                     border: border
                 )
 
-                // 3. Main Reading Surface
+                // 3. Main Reading Surface (+ Optional Draggable Split-Pane Tafsir Panel!)
                 if let surah, !quranManager.surahs.isEmpty {
-                    if quranManager.readingLayout == .mushafLines {
-                        let pageConfig = MushafPageRenderConfig(
-                            style: quranManager.scriptStyle,
-                            isTajweed: quranManager.isTajweedActive,
-                            fontSize: quranManager.fontSize,
-                            showTranslation: quranManager.showTranslation,
-                            showLineSeparators: quranManager.showLineSeparators,
-                            showPageNumbers: quranManager.showPageNumbers,
-                            showHizbInfo: quranManager.showHizbInfo,
-                            isDark: isDark,
-                            accentRaw: themeManager.accentTheme.rawValue,
-                            accentUIColor: UIColor(accent)
-                        )
+                    GeometryReader { readerGeo in
+                        let totalH = max(240, readerGeo.size.height)
+                        let clampedTafsirH = min(totalH * 0.72, max(120, totalH * draftTafsirFraction))
                         let hasActiveAudio = audioManager.currentSurahNumber != nil && (audioManager.isPlaying || audioManager.currentTime > 0)
-                        ContinuousMushafTableView(
-                            allSurahs: quranManager.surahs,
-                            initialSurahNumber: anchorSurahNumber,
-                            initialAyahNumber: anchorAyahNumber,
-                            config: pageConfig,
-                            playingSurahNumber: hasActiveAudio ? audioManager.currentSurahNumber : nil,
-                            playingAyahNumber: hasActiveAudio ? audioManager.currentPlayingAyah : nil,
-                            isAudioPlaying: audioManager.isPlaying,
-                            isAutoScrolling: isAutoScrollMode,
-                            isAutoScrollPaused: isAutoScrollPaused,
-                            pointsPerSecond: autoScrollPointsPerSecond,
-                            onVisiblePositionChanged: { newSurah, newAyah in
-                                if currentSurahNumber != newSurah {
-                                    currentSurahNumber = newSurah
-                                }
-                                if currentVisibleAyah != newAyah {
-                                    currentVisibleAyah = newAyah
-                                }
-                            },
-                            onAutoScrollTickUI: { frac in
-                                scrollFractionForUI = frac
-                            },
-                            onPersistPosition: { sNum, ayah, frac in
-                                scrollFractionForUI = frac
-                                quranManager.updateLastRead(
-                                    surahNumber: sNum,
-                                    ayahNumber: ayah,
-                                    scrollFraction: frac
+                        let highlightSurah: Int? = hasActiveAudio
+                            ? audioManager.currentSurahNumber
+                            : (isTafsirVisible ? activeTafsirSurah : nil)
+                        let highlightAyah: Int? = hasActiveAudio
+                            ? audioManager.currentPlayingAyah
+                            : (isTafsirVisible ? activeTafsirAyah : nil)
+
+                        VStack(spacing: 0) {
+                            if quranManager.readingLayout == .mushafLines {
+                                let pageConfig = MushafPageRenderConfig(
+                                    style: quranManager.scriptStyle,
+                                    isTajweed: quranManager.isTajweedActive,
+                                    fontSize: quranManager.fontSize,
+                                    translationMode: quranManager.translationDisplayMode,
+                                    translationFontSize: quranManager.translationFontSize,
+                                    showLineSeparators: quranManager.showLineSeparators,
+                                    showPageNumbers: quranManager.showPageNumbers,
+                                    showHizbInfo: quranManager.showHizbInfo,
+                                    isDark: isDark,
+                                    accentRaw: themeManager.accentTheme.rawValue,
+                                    accentUIColor: UIColor(accent)
                                 )
-                            },
-                            onUserManualDrag: {
-                                isAutoScrollPaused = true
-                            },
-                            onReachedEnd: {
-                                isAutoScrollPaused = true
-                            },
-                            onCanvasTap: {
-                                handleReaderCanvasTap()
+                                ContinuousMushafTableView(
+                                    allSurahs: quranManager.surahs,
+                                    initialSurahNumber: anchorSurahNumber,
+                                    initialAyahNumber: anchorAyahNumber,
+                                    config: pageConfig,
+                                    highlightedSurahNumber: highlightSurah,
+                                    highlightedAyahNumber: highlightAyah,
+                                    isAudioPlaying: audioManager.isPlaying,
+                                    isTafsirActive: isTafsirVisible,
+                                    isAutoScrolling: isAutoScrollMode,
+                                    isAutoScrollPaused: isAutoScrollPaused,
+                                    pointsPerSecond: autoScrollPointsPerSecond,
+                                    onVisiblePositionChanged: { newSurah, newAyah in
+                                        if currentSurahNumber != newSurah {
+                                            currentSurahNumber = newSurah
+                                            tafsirSelectedSurah = nil
+                                            tafsirSelectedAyah = nil
+                                        }
+                                        if currentVisibleAyah != newAyah {
+                                            currentVisibleAyah = newAyah
+                                        }
+                                    },
+                                    onAutoScrollTickUI: { frac in
+                                        scrollFractionForUI = frac
+                                    },
+                                    onPersistPosition: { sNum, ayah, frac in
+                                        scrollFractionForUI = frac
+                                        quranManager.updateLastRead(
+                                            surahNumber: sNum,
+                                            ayahNumber: ayah,
+                                            scrollFraction: frac
+                                        )
+                                    },
+                                    onUserManualDrag: {
+                                        isAutoScrollPaused = true
+                                    },
+                                    onReachedEnd: {
+                                        isAutoScrollPaused = true
+                                    },
+                                    onAyahTapped: { tappedSurah, tappedAyah in
+                                        tafsirSelectedSurah = tappedSurah
+                                        tafsirSelectedAyah = tappedAyah
+                                    },
+                                    onCanvasTap: {
+                                        handleReaderCanvasTap()
+                                    }
+                                )
+                                .id("continuous-mushaf-\(navigationToken)")
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                verseCardsBody(
+                                    surah: surah,
+                                    isDark: isDark,
+                                    card: card,
+                                    primaryText: primaryText,
+                                    secondaryText: secondaryText,
+                                    border: border,
+                                    accent: accent
+                                )
+                                .id("verse-cards-\(surah.number)-\(navigationToken)")
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
-                        )
-                        .id("continuous-mushaf-\(navigationToken)")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        verseCardsBody(
-                            surah: surah,
-                            isDark: isDark,
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border,
-                            accent: accent
-                        )
-                        .id("verse-cards-\(surah.number)-\(navigationToken)")
-                        .onTapGesture {
-                            handleReaderCanvasTap()
+
+                            if isTafsirVisible {
+                                tafsirSplitPane(
+                                    availableHeight: totalH,
+                                    panelHeight: clampedTafsirH,
+                                    isDark: isDark,
+                                    bg: bg,
+                                    primaryText: primaryText,
+                                    secondaryText: secondaryText,
+                                    border: border,
+                                    accent: accent
+                                )
+                            }
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     Spacer()
                     ProgressView("Loading Quran...")
@@ -1671,6 +1837,9 @@ struct QuranReaderView: View {
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
             draftFontSize = quranManager.fontSize
+            draftTranslationFontSize = quranManager.translationFontSize
+            draftTafsirFontSize = quranManager.tafsirFontSize
+            draftTafsirFraction = quranManager.tafsirPanelFraction
             updateIdleTimer()
             quranManager.updateLastRead(
                 surahNumber: currentSurahNumber,
@@ -1680,10 +1849,28 @@ struct QuranReaderView: View {
             if audioManager.currentSurahNumber != nil {
                 revealAudioBarAndScheduleHide()
             }
+            if isTafsirVisible {
+                quranManager.ensureTafsirLoaded(surahNumber: activeTafsirSurah, ayahNumber: activeTafsirAyah)
+            }
         }
         .onChange(of: quranManager.fontSize) { _, newVal in
             if abs(draftFontSize - newVal) >= 0.5 {
                 draftFontSize = newVal
+            }
+        }
+        .onChange(of: quranManager.translationFontSize) { _, newVal in
+            if abs(draftTranslationFontSize - newVal) >= 0.5 {
+                draftTranslationFontSize = newVal
+            }
+        }
+        .onChange(of: quranManager.tafsirFontSize) { _, newVal in
+            if abs(draftTafsirFontSize - newVal) >= 0.5 {
+                draftTafsirFontSize = newVal
+            }
+        }
+        .onChange(of: tafsirSyncKey) { _, _ in
+            if isTafsirVisible {
+                quranManager.ensureTafsirLoaded(surahNumber: activeTafsirSurah, ayahNumber: activeTafsirAyah)
             }
         }
         .onChange(of: audioManager.currentSurahNumber) { _, activeSurah in
@@ -2040,9 +2227,17 @@ struct QuranReaderView: View {
                                     .environment(\.layoutDirection, .rightToLeft)
                             }
 
+                            if quranManager.showTransliteration && !ayah.transliterationText.isEmpty {
+                                Text(ayah.transliterationText)
+                                    .font(.system(size: CGFloat(quranManager.translationFontSize)).italic())
+                                    .foregroundStyle(accent.opacity(0.92))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .lineSpacing(3)
+                            }
+
                             if quranManager.showTranslation {
                                 Text(ayah.englishText)
-                                    .font(.subheadline)
+                                    .font(.system(size: CGFloat(quranManager.translationFontSize)))
                                     .foregroundStyle(secondaryText)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .lineSpacing(4)
@@ -2050,13 +2245,28 @@ struct QuranReaderView: View {
                         }
                         .padding(16)
                         .background(
-                            isCurrentlyReciting ? accent.opacity(isDark ? 0.16 : 0.12) : card,
+                            (isCurrentlyReciting || (isTafsirVisible && activeTafsirSurah == surah.number && activeTafsirAyah == ayah.number))
+                                ? accent.opacity(isDark ? 0.16 : 0.12)
+                                : card,
                             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(isCurrentlyReciting ? accent : border, lineWidth: isCurrentlyReciting ? 1.5 : 1)
+                                .stroke(
+                                    (isCurrentlyReciting || (isTafsirVisible && activeTafsirSurah == surah.number && activeTafsirAyah == ayah.number))
+                                        ? accent
+                                        : border,
+                                    lineWidth: (isCurrentlyReciting || (isTafsirVisible && activeTafsirSurah == surah.number && activeTafsirAyah == ayah.number)) ? 1.5 : 1
+                                )
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .onTapGesture {
+                            if isTafsirVisible {
+                                tafsirSelectedSurah = surah.number
+                                tafsirSelectedAyah = ayah.number
+                            }
+                            handleReaderCanvasTap()
+                        }
                         .id(ayah.number)
                         .onAppear {
                             currentVisibleAyah = ayah.number
@@ -2241,16 +2451,36 @@ struct QuranReaderView: View {
                 .frame(maxWidth: .infinity)
             }
 
-            toolbarIconButton(
-                icon: "text.bubble.fill",
-                title: "Translation",
-                isActive: quranManager.showTranslation,
-                accent: accent,
-                primaryText: primaryText
-            ) {
-                withAnimation(.snappy(duration: 0.2)) {
-                    quranManager.showTranslation.toggle()
+            Menu {
+                ForEach(QuranTranslationDisplayMode.allCases) { mode in
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            quranManager.translationDisplayMode = mode
+                        }
+                    } label: {
+                        if quranManager.translationDisplayMode == mode {
+                            Label(mode.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(mode.displayName)
+                        }
+                    }
                 }
+            } label: {
+                VStack(spacing: 4) {
+                    ZStack {
+                        Circle()
+                            .fill(quranManager.translationDisplayMode.isEnabled ? accent : primaryText.opacity(0.10))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: "text.bubble.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(quranManager.translationDisplayMode.isEnabled ? .black : primaryText)
+                    }
+                    Text("Translation")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(quranManager.translationDisplayMode.isEnabled ? accent : primaryText.opacity(0.75))
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
             }
 
             toolbarIconButton(
@@ -2390,6 +2620,8 @@ struct QuranReaderView: View {
         initialScrollFraction = 0
         scrollFractionForUI = 0
         jumpTargetAyah = clampedAyah > 1 ? clampedAyah : nil
+        tafsirSelectedSurah = nil
+        tafsirSelectedAyah = nil
         navigationToken += 1
         if !keepAutoScroll {
             isAutoScrollMode = false
@@ -2571,6 +2803,124 @@ struct QuranReaderView: View {
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
 
                         VStack(spacing: 12) {
+                            HStack {
+                                Text("Translation & Translit.")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Menu {
+                                    ForEach(QuranTranslationDisplayMode.allCases) { mode in
+                                        Button {
+                                            quranManager.translationDisplayMode = mode
+                                        } label: {
+                                            if quranManager.translationDisplayMode == mode {
+                                                Label(mode.displayName, systemImage: "checkmark")
+                                            } else {
+                                                Text(mode.displayName)
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(quranManager.translationDisplayMode.shortName)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(quranManager.translationDisplayMode.isEnabled ? accent : primaryText)
+                                        Image(systemName: "chevron.down")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(secondaryText)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(primaryText.opacity(0.08), in: Capsule())
+                                }
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("Translation / Translit. Size")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(secondaryText)
+                                    Spacer()
+                                    Text("\(Int(draftTranslationFontSize)) pt")
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(accent)
+                                }
+                                Slider(
+                                    value: $draftTranslationFontSize,
+                                    in: 12...28,
+                                    step: 1,
+                                    onEditingChanged: { editing in
+                                        if !editing {
+                                            quranManager.translationFontSize = draftTranslationFontSize
+                                        }
+                                    }
+                                )
+                                .tint(accent)
+                            }
+
+                            Divider().overlay(border)
+
+                            HStack {
+                                Text("Tafsir")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Menu {
+                                    ForEach(QuranTafsirSource.allCases) { source in
+                                        Button {
+                                            withAnimation(.snappy(duration: 0.22)) {
+                                                quranManager.selectedTafsir = source
+                                            }
+                                        } label: {
+                                            if quranManager.selectedTafsir == source {
+                                                Label(source.displayName, systemImage: "checkmark")
+                                            } else {
+                                                Text(source.displayName)
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(quranManager.selectedTafsir.shortName)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(quranManager.selectedTafsir == .none ? secondaryText : accent)
+                                        Image(systemName: "chevron.down")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(secondaryText)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(primaryText.opacity(0.08), in: Capsule())
+                                }
+                            }
+
+                            if quranManager.selectedTafsir != .none {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text("Tafsir Text Size")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(secondaryText)
+                                        Spacer()
+                                        Text("\(Int(draftTafsirFontSize)) pt")
+                                            .font(.caption.weight(.bold).monospacedDigit())
+                                            .foregroundStyle(accent)
+                                    }
+                                    Slider(
+                                        value: $draftTafsirFontSize,
+                                        in: 14...34,
+                                        step: 1,
+                                        onEditingChanged: { editing in
+                                            if !editing {
+                                                quranManager.tafsirFontSize = draftTafsirFontSize
+                                            }
+                                        }
+                                    )
+                                    .tint(accent)
+                                }
+                            }
+
+                            Divider().overlay(border)
+
                             Picker("Layout", selection: $quranManager.readingLayout) {
                                 ForEach(QuranReadingLayout.allCases) { layout in
                                     Text(layout.displayName).tag(layout)
@@ -3004,20 +3354,29 @@ struct QuranReaderView: View {
 
                 Spacer()
 
-                // Toggle Translation
-                Button {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        quranManager.showTranslation.toggle()
+                // 4-Mode Translation & Transliteration Menu
+                Menu {
+                    ForEach(QuranTranslationDisplayMode.allCases) { mode in
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                quranManager.translationDisplayMode = mode
+                            }
+                            scheduleAudioBarAutoHide()
+                        } label: {
+                            if quranManager.translationDisplayMode == mode {
+                                Label(mode.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(mode.displayName)
+                            }
+                        }
                     }
-                    scheduleAudioBarAutoHide()
                 } label: {
-                    Image(systemName: quranManager.showTranslation ? "text.bubble.fill" : "text.bubble")
+                    Image(systemName: quranManager.translationDisplayMode.isEnabled ? "text.bubble.fill" : "text.bubble")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(quranManager.showTranslation ? accent : secondaryText)
+                        .foregroundStyle(quranManager.translationDisplayMode.isEnabled ? accent : secondaryText)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
 
                 Spacer()
 
@@ -3146,29 +3505,56 @@ struct QuranReaderView: View {
                                     .foregroundStyle(primaryText)
                                 Spacer()
                                 Menu {
-                                    Button {
-                                        quranManager.showTranslation = true
-                                    } label: {
-                                        if quranManager.showTranslation {
-                                            Label("Show (Saheeh International)", systemImage: "checkmark")
-                                        } else {
-                                            Text("Show (Saheeh International)")
-                                        }
-                                    }
-                                    Button {
-                                        quranManager.showTranslation = false
-                                    } label: {
-                                        if !quranManager.showTranslation {
-                                            Label("Hide", systemImage: "checkmark")
-                                        } else {
-                                            Text("Hide")
+                                    ForEach(QuranTranslationDisplayMode.allCases) { mode in
+                                        Button {
+                                            quranManager.translationDisplayMode = mode
+                                        } label: {
+                                            if quranManager.translationDisplayMode == mode {
+                                                Label(mode.displayName, systemImage: "checkmark")
+                                            } else {
+                                                Text(mode.displayName)
+                                            }
                                         }
                                     }
                                 } label: {
                                     HStack(spacing: 6) {
-                                        Text(quranManager.showTranslation ? "Show" : "Hide")
+                                        Text(quranManager.translationDisplayMode.shortName)
                                             .font(.caption.weight(.semibold))
-                                            .foregroundStyle(quranManager.showTranslation ? accent : primaryText)
+                                            .foregroundStyle(quranManager.translationDisplayMode.isEnabled ? accent : primaryText)
+                                        Image(systemName: "chevron.down")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(secondaryText)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(primaryText.opacity(0.08), in: Capsule())
+                                }
+                            }
+
+                            Divider().overlay(border)
+
+                            HStack {
+                                Text("Tafsir")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Menu {
+                                    ForEach(QuranTafsirSource.allCases) { source in
+                                        Button {
+                                            quranManager.selectedTafsir = source
+                                        } label: {
+                                            if quranManager.selectedTafsir == source {
+                                                Label(source.displayName, systemImage: "checkmark")
+                                            } else {
+                                                Text(source.displayName)
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(quranManager.selectedTafsir.shortName)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(quranManager.selectedTafsir == .none ? primaryText : accent)
                                         Image(systemName: "chevron.down")
                                             .font(.caption2.weight(.bold))
                                             .foregroundStyle(secondaryText)
@@ -3374,5 +3760,198 @@ struct QuranReaderView: View {
             }
         }
         .preferredColorScheme(isDark ? .dark : .light)
+    }
+
+    // MARK: - Draggable Split-Pane Tafsir Viewer (Screens 2–4: Drag Up/Down to Resize)
+
+    private func tafsirSplitPane(
+        availableHeight: CGFloat,
+        panelHeight: CGFloat,
+        isDark: Bool,
+        bg: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let source = quranManager.selectedTafsir
+        let tSurah = activeTafsirSurah
+        let tAyah = activeTafsirAyah
+        let text = quranManager.tafsirText(for: tSurah, ayahNumber: tAyah, source: source)
+        let isLoading = quranManager.isLoadingTafsir(surahNumber: tSurah, ayahNumber: tAyah, source: source)
+        let surahMaxAyah = quranManager.surah(number: tSurah)?.ayahCount ?? 1
+        let bottomClearance: CGFloat = isAutoScrollMode
+            ? 84
+            : (audioManager.currentSurahNumber != nil ? (isAudioPlayerBarVisible ? 162 : 24) : 78)
+
+        return VStack(spacing: 0) {
+            // Draggable Divider Bar (Matching Screens 2–4: Hairline + Wave Handle + Tafsir Pill Badge)
+            HStack(spacing: 8) {
+                // Compact Prev / Ayah Ref / Next Stepper
+                HStack(spacing: 2) {
+                    Button {
+                        stepTafsirAyah(by: -1)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(tAyah > 1 ? secondaryText : secondaryText.opacity(0.3))
+                            .frame(width: 22, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(tAyah <= 1)
+
+                    Text("\(tSurah):\(tAyah)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(secondaryText)
+
+                    Button {
+                        stepTafsirAyah(by: 1)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(tAyah < surahMaxAyah ? secondaryText : secondaryText.opacity(0.3))
+                            .frame(width: 22, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(tAyah >= surahMaxAyah)
+                }
+
+                Rectangle()
+                    .fill(isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.20))
+                    .frame(height: 0.75)
+
+                TafsirWaveHandle(color: isDark ? Color.white.opacity(0.75) : Color.black.opacity(0.55))
+
+                Rectangle()
+                    .fill(isDark ? Color.white.opacity(0.28) : Color.black.opacity(0.20))
+                    .frame(height: 0.75)
+
+                // Right-Aligned Tafsir Pill Badge (e.g. "الميسر") — Tap to switch Tafsir or Hide!
+                Menu {
+                    ForEach(QuranTafsirSource.allCases) { option in
+                        Button {
+                            withAnimation(.snappy(duration: 0.22)) {
+                                quranManager.selectedTafsir = option
+                            }
+                        } label: {
+                            if quranManager.selectedTafsir == option {
+                                Label(option.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(option.displayName)
+                            }
+                        }
+                    }
+                } label: {
+                    Text(source.badgeTitle)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(primaryText.opacity(0.92))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 3)
+                        .background(
+                            isDark ? Color(white: 0.14) : Color.black.opacity(0.06),
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule()
+                                .stroke(isDark ? Color.white.opacity(0.55) : Color.black.opacity(0.28), lineWidth: 1)
+                        )
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(bg)
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { value in
+                        if dragStartTafsirFraction == nil {
+                            dragStartTafsirFraction = draftTafsirFraction
+                        }
+                        let baseFrac = dragStartTafsirFraction ?? draftTafsirFraction
+                        // Dragging UP (negative height) expands Tafsir; dragging DOWN shrinks it!
+                        let deltaFraction = Double(-value.translation.height / max(240, availableHeight))
+                        draftTafsirFraction = min(0.72, max(0.16, baseFrac + deltaFraction))
+                    }
+                    .onEnded { _ in
+                        dragStartTafsirFraction = nil
+                        quranManager.tafsirPanelFraction = draftTafsirFraction
+                    }
+            )
+
+            // Scrollable Tafsir Commentary Body
+            ScrollView(showsIndicators: true) {
+                VStack(alignment: source.isRTL ? .trailing : .leading, spacing: 10) {
+                    if let text, !text.isEmpty {
+                        Text(text)
+                            .font(.system(size: CGFloat(quranManager.tafsirFontSize), weight: .regular))
+                            .foregroundStyle(primaryText.opacity(0.95))
+                            .multilineTextAlignment(source.isRTL ? .trailing : .leading)
+                            .lineSpacing(8)
+                            .frame(maxWidth: .infinity, alignment: source.isRTL ? .trailing : .leading)
+                            .environment(\.layoutDirection, source.isRTL ? .rightToLeft : .leftToRight)
+                    } else if isLoading {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                                .tint(accent)
+                            Text("Loading \(source.shortName)...")
+                                .font(.subheadline)
+                                .foregroundStyle(secondaryText)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                    } else if let err = quranManager.tafsirErrorMessage {
+                        VStack(spacing: 10) {
+                            Text(err)
+                                .font(.caption)
+                                .foregroundStyle(secondaryText)
+                                .multilineTextAlignment(.center)
+                            Button {
+                                quranManager.ensureTafsirLoaded(
+                                    surahNumber: tSurah,
+                                    ayahNumber: tAyah,
+                                    source: source,
+                                    forceReload: true
+                                )
+                            } label: {
+                                Label("Retry", systemImage: "arrow.clockwise")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 7)
+                                    .background(accent, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
+                    } else {
+                        Text("No commentary available for \(tSurah):\(tAyah).")
+                            .font(.caption)
+                            .foregroundStyle(secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, bottomClearance)
+                .background(DisableStatusBarScrollToTop())
+            }
+            .id("tafsir-scroll-\(source.rawValue)-\(tSurah)-\(tAyah)")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(bg)
+        }
+        .frame(height: panelHeight)
+        .background(bg)
+    }
+
+    private func stepTafsirAyah(by delta: Int) {
+        let targetSurah = activeTafsirSurah
+        let maxAyah = quranManager.surah(number: targetSurah)?.ayahCount ?? 1
+        let nextAyah = max(1, min(maxAyah, activeTafsirAyah + delta))
+        tafsirSelectedSurah = targetSurah
+        tafsirSelectedAyah = nextAyah
     }
 }

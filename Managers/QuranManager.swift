@@ -40,11 +40,57 @@ final class QuranManager: ObservableObject {
         }
     }
 
-    @Published var showTranslation: Bool {
+    /// 4-way translation & transliteration display mode (None / Translation / Transliteration / Both).
+    @Published var translationDisplayMode: QuranTranslationDisplayMode {
         didSet {
-            UserDefaults.standard.set(showTranslation, forKey: Keys.showTranslation)
+            UserDefaults.standard.set(translationDisplayMode.rawValue, forKey: Keys.translationDisplayMode)
+            UserDefaults.standard.set(translationDisplayMode.showsTranslation, forKey: Keys.showTranslation)
         }
     }
+
+    /// Text size in points for English translation & transliteration (12...28).
+    @Published var translationFontSize: Double {
+        didSet {
+            UserDefaults.standard.set(translationFontSize, forKey: Keys.translationFontSize)
+        }
+    }
+
+    /// Active Tafsir commentary displayed in the draggable bottom split pane (`.none` = Hide).
+    @Published var selectedTafsir: QuranTafsirSource {
+        didSet {
+            UserDefaults.standard.set(selectedTafsir.rawValue, forKey: Keys.selectedTafsir)
+        }
+    }
+
+    /// Text size in points for the split-pane Tafsir viewer (14...34).
+    @Published var tafsirFontSize: Double {
+        didSet {
+            UserDefaults.standard.set(tafsirFontSize, forKey: Keys.tafsirFontSize)
+        }
+    }
+
+    /// Remembered height ratio of the resizable bottom Tafsir panel (0.18...0.72).
+    @Published var tafsirPanelFraction: Double {
+        didSet {
+            UserDefaults.standard.set(tafsirPanelFraction, forKey: Keys.tafsirPanelFraction)
+        }
+    }
+
+    var showTranslation: Bool {
+        translationDisplayMode.showsTranslation
+    }
+
+    var showTransliteration: Bool {
+        translationDisplayMode.showsTransliteration
+    }
+
+    // MARK: - Disk-Cached On-Demand Tafsir State
+
+    @Published private(set) var tafsirTextCache: [String: String] = [:]
+    @Published private(set) var loadingTafsirKeys: Set<String> = []
+    @Published private(set) var tafsirErrorMessage: String?
+    private var loadedSurahTafsirKeys: Set<String> = []
+    private var inFlightTafsirTasks: [String: Task<Void, Never>] = [:]
 
     @Published var showLineSeparators: Bool {
         didSet {
@@ -102,6 +148,11 @@ final class QuranManager: ObservableObject {
         static let readingLayout = "quran_reading_layout_v1"
         static let fontSize = "quran_font_size_v1"
         static let showTranslation = "quran_show_translation_v1"
+        static let translationDisplayMode = "quran_translation_mode_v2"
+        static let translationFontSize = "quran_translation_font_size_v1"
+        static let selectedTafsir = "quran_selected_tafsir_v1"
+        static let tafsirFontSize = "quran_tafsir_font_size_v1"
+        static let tafsirPanelFraction = "quran_tafsir_panel_fraction_v1"
         static let showLineSeparators = "quran_show_line_separators_v1"
         static let showPageNumbers = "quran_show_page_numbers_v1"
         static let showHizbInfo = "quran_show_hizb_info_v1"
@@ -127,7 +178,26 @@ final class QuranManager: ObservableObject {
         let savedSize = defaults.double(forKey: Keys.fontSize)
         self.fontSize = savedSize >= 20 ? min(48, savedSize) : 32.0
 
-        self.showTranslation = defaults.object(forKey: Keys.showTranslation) as? Bool ?? false
+        if let savedModeRaw = defaults.string(forKey: Keys.translationDisplayMode),
+           let savedMode = QuranTranslationDisplayMode(rawValue: savedModeRaw) {
+            self.translationDisplayMode = savedMode
+        } else {
+            let legacyShow = defaults.object(forKey: Keys.showTranslation) as? Bool ?? false
+            self.translationDisplayMode = legacyShow ? .translationOnly : .none
+        }
+
+        let savedTransSize = defaults.double(forKey: Keys.translationFontSize)
+        self.translationFontSize = savedTransSize >= 12 ? min(28, savedTransSize) : 15.0
+
+        let savedTafsirRaw = defaults.string(forKey: Keys.selectedTafsir) ?? QuranTafsirSource.none.rawValue
+        self.selectedTafsir = QuranTafsirSource(rawValue: savedTafsirRaw) ?? .none
+
+        let savedTafsirSize = defaults.double(forKey: Keys.tafsirFontSize)
+        self.tafsirFontSize = savedTafsirSize >= 14 ? min(34, savedTafsirSize) : 22.0
+
+        let savedPanelFrac = defaults.double(forKey: Keys.tafsirPanelFraction)
+        self.tafsirPanelFraction = savedPanelFrac >= 0.16 ? min(0.74, savedPanelFrac) : 0.36
+
         self.showLineSeparators = defaults.object(forKey: Keys.showLineSeparators) as? Bool ?? true
         self.showPageNumbers = defaults.object(forKey: Keys.showPageNumbers) as? Bool ?? true
         self.showHizbInfo = defaults.object(forKey: Keys.showHizbInfo) as? Bool ?? true
@@ -347,5 +417,234 @@ final class QuranManager: ObservableObject {
         guard let data = try? jsonEncoder.encode(bookmarks) else { return }
         UserDefaults.standard.set(data, forKey: Keys.bookmarks)
         NSUbiquitousKeyValueStore.default.set(data, forKey: Keys.bookmarks)
+    }
+
+    // MARK: - On-Demand Disk-Cached Tafsir Loader (Quran.com API v4 + Offline Sahih)
+
+    private struct QuranComChapterTafsirResponse: Decodable {
+        struct Item: Decodable {
+            let verse_key: String?
+            let text: String?
+        }
+        let tafsirs: [Item]
+    }
+
+    private struct QuranComSingleTafsirResponse: Decodable {
+        struct Item: Decodable {
+            let text: String?
+        }
+        let tafsir: Item?
+    }
+
+    private static var tafsirCacheDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let dir = base.appendingPathComponent("QuranTafsirCache", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    private static func tafsirCacheFileURL(source: QuranTafsirSource, surahNumber: Int) -> URL {
+        tafsirCacheDirectory.appendingPathComponent("\(source.rawValue)_s\(surahNumber).json")
+    }
+
+    static func tafsirCacheKey(source: QuranTafsirSource, surahNumber: Int, ayahNumber: Int) -> String {
+        "\(source.rawValue)_\(surahNumber)_\(ayahNumber)"
+    }
+
+    func tafsirText(for surahNumber: Int, ayahNumber: Int, source: QuranTafsirSource? = nil) -> String? {
+        let activeSource = source ?? selectedTafsir
+        switch activeSource {
+        case .none:
+            return nil
+        case .sahih:
+            return ayah(surahNumber: surahNumber, ayahNumber: ayahNumber)?.englishText
+        case .moyasar, .ibnKatheerArabic, .ibnKatheerEnglish, .sadi:
+            return tafsirTextCache[Self.tafsirCacheKey(source: activeSource, surahNumber: surahNumber, ayahNumber: ayahNumber)]
+        }
+    }
+
+    func isLoadingTafsir(surahNumber: Int, ayahNumber: Int, source: QuranTafsirSource? = nil) -> Bool {
+        let activeSource = source ?? selectedTafsir
+        guard activeSource.quranComTafsirId != nil else { return false }
+        let surahKey = "\(activeSource.rawValue)_s\(surahNumber)"
+        let ayahKey = Self.tafsirCacheKey(source: activeSource, surahNumber: surahNumber, ayahNumber: ayahNumber)
+        return loadingTafsirKeys.contains(surahKey) || loadingTafsirKeys.contains(ayahKey)
+    }
+
+    func ensureTafsirLoaded(surahNumber: Int, ayahNumber: Int, source: QuranTafsirSource? = nil, forceReload: Bool = false) {
+        let activeSource = source ?? selectedTafsir
+        guard let tafsirId = activeSource.quranComTafsirId else { return }
+
+        let ayahKey = Self.tafsirCacheKey(source: activeSource, surahNumber: surahNumber, ayahNumber: ayahNumber)
+        if !forceReload, let existing = tafsirTextCache[ayahKey], !existing.isEmpty {
+            return
+        }
+
+        let surahKey = "\(activeSource.rawValue)_s\(surahNumber)"
+
+        // Fast path: check if surah chapter cache is already loaded in memory — if only this ayah is missing
+        // (e.g. grouped commentary in Ibn Katheer or As-Sa'di), fetch just this ayah directly.
+        if !forceReload && loadedSurahTafsirKeys.contains(surahKey) {
+            fetchSingleAyahTafsir(tafsirId: tafsirId, source: activeSource, surahNumber: surahNumber, ayahNumber: ayahNumber)
+            return
+        }
+
+        guard inFlightTafsirTasks[surahKey] == nil else { return }
+        tafsirErrorMessage = nil
+        loadingTafsirKeys.insert(surahKey)
+
+        let cacheURL = Self.tafsirCacheFileURL(source: activeSource, surahNumber: surahNumber)
+        let task = Task { [weak self] in
+            // 1. Try disk cache first (instant offline!)
+            if !forceReload,
+               let diskData = try? Data(contentsOf: cacheURL),
+               let cachedMap = try? JSONDecoder().decode([String: String].self, from: diskData),
+               !cachedMap.isEmpty {
+                await MainActor.run {
+                    guard let self else { return }
+                    for (aNumStr, text) in cachedMap {
+                        self.tafsirTextCache["\(activeSource.rawValue)_\(surahNumber)_\(aNumStr)"] = text
+                    }
+                    self.loadedSurahTafsirKeys.insert(surahKey)
+                    self.loadingTafsirKeys.remove(surahKey)
+                    self.inFlightTafsirTasks.removeValue(forKey: surahKey)
+
+                    if (self.tafsirTextCache[ayahKey] ?? "").isEmpty {
+                        self.fetchSingleAyahTafsir(
+                            tafsirId: tafsirId,
+                            source: activeSource,
+                            surahNumber: surahNumber,
+                            ayahNumber: ayahNumber
+                        )
+                    }
+                }
+                return
+            }
+
+            // 2. Fetch full surah from Quran.com v4 API in one request and persist to disk cache
+            guard let url = URL(string: "https://api.quran.com/api/v4/tafsirs/\(tafsirId)/by_chapter/\(surahNumber)?per_page=300") else {
+                await MainActor.run {
+                    self?.loadingTafsirKeys.remove(surahKey)
+                    self?.inFlightTafsirTasks.removeValue(forKey: surahKey)
+                }
+                return
+            }
+
+            do {
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 20
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                    throw URLError(.badServerResponse)
+                }
+                let decoded = try JSONDecoder().decode(QuranComChapterTafsirResponse.self, from: data)
+                var surahMap: [String: String] = [:]
+                surahMap.reserveCapacity(decoded.tafsirs.count)
+
+                for item in decoded.tafsirs {
+                    guard let vKey = item.verse_key,
+                          let ayahPart = vKey.split(separator: ":").last else { continue }
+                    let cleaned = QuranTextHelper.plainTafsirText(from: item.text ?? "")
+                    if !cleaned.isEmpty {
+                        surahMap[String(ayahPart)] = cleaned
+                    }
+                }
+
+                if let encoded = try? JSONEncoder().encode(surahMap) {
+                    try? encoded.write(to: cacheURL, options: .atomic)
+                }
+
+                await MainActor.run {
+                    guard let self else { return }
+                    for (aNumStr, text) in surahMap {
+                        self.tafsirTextCache["\(activeSource.rawValue)_\(surahNumber)_\(aNumStr)"] = text
+                    }
+                    self.loadedSurahTafsirKeys.insert(surahKey)
+                    self.loadingTafsirKeys.remove(surahKey)
+                    self.inFlightTafsirTasks.removeValue(forKey: surahKey)
+
+                    if (self.tafsirTextCache[ayahKey] ?? "").isEmpty {
+                        self.fetchSingleAyahTafsir(
+                            tafsirId: tafsirId,
+                            source: activeSource,
+                            surahNumber: surahNumber,
+                            ayahNumber: ayahNumber
+                        )
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.loadingTafsirKeys.remove(surahKey)
+                    self.inFlightTafsirTasks.removeValue(forKey: surahKey)
+                    self.tafsirErrorMessage = "Could not load \(activeSource.shortName). Check your internet connection and tap Retry."
+                }
+            }
+        }
+        inFlightTafsirTasks[surahKey] = task
+    }
+
+    private func fetchSingleAyahTafsir(
+        tafsirId: Int,
+        source: QuranTafsirSource,
+        surahNumber: Int,
+        ayahNumber: Int
+    ) {
+        let ayahKey = Self.tafsirCacheKey(source: source, surahNumber: surahNumber, ayahNumber: ayahNumber)
+        guard inFlightTafsirTasks[ayahKey] == nil else { return }
+        loadingTafsirKeys.insert(ayahKey)
+
+        let cacheURL = Self.tafsirCacheFileURL(source: source, surahNumber: surahNumber)
+        let task = Task { [weak self] in
+            guard let url = URL(string: "https://api.quran.com/api/v4/tafsirs/\(tafsirId)/by_ayah/\(surahNumber):\(ayahNumber)") else {
+                await MainActor.run {
+                    self?.loadingTafsirKeys.remove(ayahKey)
+                    self?.inFlightTafsirTasks.removeValue(forKey: ayahKey)
+                }
+                return
+            }
+
+            do {
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 15
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                    throw URLError(.badServerResponse)
+                }
+                let decoded = try JSONDecoder().decode(QuranComSingleTafsirResponse.self, from: data)
+                let cleaned = QuranTextHelper.plainTafsirText(from: decoded.tafsir?.text ?? "")
+
+                if !cleaned.isEmpty {
+                    var surahMap: [String: String] = [:]
+                    if let diskData = try? Data(contentsOf: cacheURL),
+                       let existing = try? JSONDecoder().decode([String: String].self, from: diskData) {
+                        surahMap = existing
+                    }
+                    surahMap[String(ayahNumber)] = cleaned
+                    if let encoded = try? JSONEncoder().encode(surahMap) {
+                        try? encoded.write(to: cacheURL, options: .atomic)
+                    }
+                }
+
+                await MainActor.run {
+                    guard let self else { return }
+                    if !cleaned.isEmpty {
+                        self.tafsirTextCache[ayahKey] = cleaned
+                    }
+                    self.loadingTafsirKeys.remove(ayahKey)
+                    self.inFlightTafsirTasks.removeValue(forKey: ayahKey)
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.loadingTafsirKeys.remove(ayahKey)
+                    self.inFlightTafsirTasks.removeValue(forKey: ayahKey)
+                }
+            }
+        }
+        inFlightTafsirTasks[ayahKey] = task
     }
 }

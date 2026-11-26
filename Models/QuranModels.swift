@@ -85,6 +85,132 @@ enum QuranReadingLayout: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+// MARK: - 4-Mode Translation & Transliteration Display
+
+enum QuranTranslationDisplayMode: String, CaseIterable, Identifiable, Codable {
+    case none = "none"
+    case translationOnly = "translation_only"
+    case transliterationOnly = "transliteration_only"
+    case both = "both"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .none: return "None"
+        case .translationOnly: return "Translation Only"
+        case .transliterationOnly: return "Transliteration Only"
+        case .both: return "Translation & Transliteration"
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .none: return "None"
+        case .translationOnly: return "Translation"
+        case .transliterationOnly: return "Transliteration"
+        case .both: return "Both"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .none: return "Show Arabic Quran script only"
+        case .translationOnly: return "English translation (Saheeh International)"
+        case .transliterationOnly: return "English phonetic transliteration"
+        case .both: return "Both transliteration & English translation"
+        }
+    }
+
+    var showsTranslation: Bool {
+        self == .translationOnly || self == .both
+    }
+
+    var showsTransliteration: Bool {
+        self == .transliterationOnly || self == .both
+    }
+
+    var isEnabled: Bool {
+        self != .none
+    }
+}
+
+// MARK: - Tafsir Source Selection (Split-Pane Reader Commentary)
+
+enum QuranTafsirSource: String, CaseIterable, Identifiable, Codable {
+    case none = "none"
+    case moyasar = "moyasar"
+    case sahih = "sahih"
+    case ibnKatheerArabic = "ibn_katheer_ar"
+    case ibnKatheerEnglish = "ibn_katheer_en"
+    case sadi = "sadi"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .none: return "Hide"
+        case .moyasar: return "Al-Moyasar (Arabic)"
+        case .sahih: return "Sahih International (English)"
+        case .ibnKatheerArabic: return "Ibn Katheer (Arabic)"
+        case .ibnKatheerEnglish: return "Ibn Katheer (English)"
+        case .sadi: return "As-Sa'di (Arabic)"
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .none: return "Hide"
+        case .moyasar: return "Al-Moyasar"
+        case .sahih: return "Sahih"
+        case .ibnKatheerArabic: return "Ibn Katheer (AR)"
+        case .ibnKatheerEnglish: return "Ibn Katheer (EN)"
+        case .sadi: return "As-Sa'di"
+        }
+    }
+
+    /// Compact pill badge displayed on the right side of the draggable Tafsir divider.
+    var badgeTitle: String {
+        switch self {
+        case .none: return ""
+        case .moyasar: return "الميسر"
+        case .sahih: return "Sahih"
+        case .ibnKatheerArabic: return "ابن كثير"
+        case .ibnKatheerEnglish: return "Ibn Katheer"
+        case .sadi: return "السعدي"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .none: return "Hide the split-pane Tafsir panel while reading"
+        case .moyasar: return "التفسير الميسر • Concise Arabic commentary (King Fahd Complex)"
+        case .sahih: return "Clear English meaning in the split pane (100% offline)"
+        case .ibnKatheerArabic: return "تفسير ابن كثير • Classic comprehensive Arabic tafsir"
+        case .ibnKatheerEnglish: return "Abridged English Tafsir Ibn Katheer"
+        case .sadi: return "تفسير السعدي • Clear modern Arabic commentary"
+        }
+    }
+
+    var isRTL: Bool {
+        switch self {
+        case .moyasar, .ibnKatheerArabic, .sadi: return true
+        case .none, .sahih, .ibnKatheerEnglish: return false
+        }
+    }
+
+    /// Quran.com API v4 Tafsir ID (`nil` for `.none` and offline `.sahih`).
+    var quranComTafsirId: Int? {
+        switch self {
+        case .none, .sahih: return nil
+        case .moyasar: return 16
+        case .ibnKatheerArabic: return 14
+        case .ibnKatheerEnglish: return 169
+        case .sadi: return 91
+        }
+    }
+}
+
 // MARK: - 5 High-Quality Quran Reciters (Mishary Default + 4 Curated)
 
 enum QuranReciter: String, CaseIterable, Identifiable, Codable {
@@ -211,6 +337,7 @@ struct QuranAyah: Codable, Identifiable, Hashable {
     let tajweedText: String
     let indopakText: String
     let englishText: String
+    let transliterationText: String
     let juz: Int
     let page: Int
     let hizbQuarter: Int
@@ -224,10 +351,25 @@ struct QuranAyah: Codable, Identifiable, Hashable {
         case tajweedText = "t"
         case indopakText = "i"
         case englishText = "e"
+        case transliterationText = "l"
         case juz = "j"
         case page = "p"
         case hizbQuarter = "h"
         case isSajda = "s"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        number = try c.decode(Int.self, forKey: .number)
+        uthmaniText = try c.decode(String.self, forKey: .uthmaniText)
+        tajweedText = try c.decode(String.self, forKey: .tajweedText)
+        indopakText = try c.decode(String.self, forKey: .indopakText)
+        englishText = try c.decode(String.self, forKey: .englishText)
+        transliterationText = try c.decodeIfPresent(String.self, forKey: .transliterationText) ?? ""
+        juz = try c.decode(Int.self, forKey: .juz)
+        page = try c.decode(Int.self, forKey: .page)
+        hizbQuarter = try c.decode(Int.self, forKey: .hizbQuarter)
+        isSajda = try c.decode(Bool.self, forKey: .isSajda)
     }
 }
 
@@ -468,6 +610,57 @@ enum QuranTextHelper {
             }
         }
         return text
+    }
+
+    /// Converts Quran.com v4 HTML tafsir payloads into clean, readable plain paragraphs.
+    static func plainTafsirText(from rawHTML: String) -> String {
+        var text = rawHTML
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "</(p|div|h1|h2|h3|h4|h5|h6|li)>", with: "\n\n", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+
+        let entities: [(String, String)] = [
+            ("&nbsp;", " "),
+            ("&amp;", "&"),
+            ("&quot;", "\""),
+            ("&#39;", "'"),
+            ("&apos;", "'"),
+            ("&lt;", "<"),
+            ("&gt;", ">"),
+            ("&rsquo;", "’"),
+            ("&lsquo;", "‘"),
+            ("&rdquo;", "”"),
+            ("&ldquo;", "“"),
+            ("&mdash;", "—"),
+            ("&ndash;", "–"),
+            ("&hellip;", "…")
+        ]
+        for (entity, replacement) in entities {
+            if text.contains(entity) {
+                text = text.replacingOccurrences(of: entity, with: replacement)
+            }
+        }
+
+        // Collapse excessive spaces per line while preserving paragraph breaks
+        let paragraphs = text
+            .components(separatedBy: .newlines)
+            .map { $0.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) }
+
+        var cleaned: [String] = []
+        var lastWasEmpty = true
+        for line in paragraphs {
+            if line.isEmpty {
+                if !lastWasEmpty {
+                    cleaned.append("")
+                    lastWasEmpty = true
+                }
+            } else {
+                cleaned.append(line)
+                lastWasEmpty = false
+            }
+        }
+        return cleaned.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

@@ -6,6 +6,7 @@ enum SettingsSectionDestination: Hashable {
     case athanVoice
     case quran
     case quranFont
+    case quranTafsir
     case quranDownloads
     case appearance
     case calculation
@@ -24,6 +25,8 @@ struct SettingsView: View {
     @State private var navigationPath: [SettingsSectionDestination] = []
     @State private var isShowingTajweedLegend: Bool = false
     @State private var draftFontSize: Double = 32
+    @State private var draftTranslationFontSize: Double = 15
+    @State private var draftTafsirFontSize: Double = 22
 
     var body: some View {
         let isDark = themeManager.isDark(systemScheme: systemScheme)
@@ -252,6 +255,8 @@ struct SettingsView: View {
             quranSettingsSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .quranFont:
             quranFontPresetsSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+        case .quranTafsir:
+            quranTafsirSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .quranDownloads:
             QuranOfflineDownloadsView()
         case .appearance:
@@ -521,6 +526,26 @@ struct SettingsView: View {
 
                         Divider().overlay(border).padding(.horizontal, 16)
 
+                        NavigationLink(value: SettingsSectionDestination.quranTafsir) {
+                            HStack {
+                                Label("Tafsir", systemImage: "text.book.closed.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Text(quranManager.selectedTafsir.shortName)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(quranManager.selectedTafsir == .none ? secondaryText : accent)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(secondaryText)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().overlay(border).padding(.horizontal, 16)
+
                         Button {
                             isShowingTajweedLegend = true
                         } label: {
@@ -588,6 +613,150 @@ struct SettingsView: View {
                         }
                     }
 
+                    // Translation & Transliteration (4 Options + Text Size Slider)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Translation & Transliteration")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(primaryText)
+
+                        VStack(spacing: 6) {
+                            ForEach(QuranTranslationDisplayMode.allCases) { mode in
+                                let isSelected = quranManager.translationDisplayMode == mode
+                                Button {
+                                    withAnimation(.snappy(duration: 0.2)) {
+                                        quranManager.translationDisplayMode = mode
+                                    }
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(mode.displayName)
+                                                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                                                .foregroundStyle(primaryText)
+                                            Text(mode.subtitle)
+                                                .font(.caption2)
+                                                .foregroundStyle(secondaryText)
+                                        }
+                                        Spacer()
+                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(isSelected ? accent : secondaryText.opacity(0.35))
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 9)
+                                    .background(
+                                        isSelected ? accent.opacity(0.12) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Divider().overlay(border)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("Translation & Transliteration Size")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Spacer()
+                                Text("\(Int(draftTranslationFontSize)) pt")
+                                    .font(.caption.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(accent)
+                            }
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Alhamdu lillaahi Rabbil 'aalameen")
+                                    .font(.system(size: CGFloat(draftTranslationFontSize)).italic())
+                                    .foregroundStyle(accent.opacity(0.92))
+                                Text("[All] praise is [due] to Allah, Lord of the worlds")
+                                    .font(.system(size: CGFloat(draftTranslationFontSize)))
+                                    .foregroundStyle(secondaryText)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(primaryText.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                            Slider(
+                                value: $draftTranslationFontSize,
+                                in: 12...28,
+                                step: 1,
+                                onEditingChanged: { editing in
+                                    if !editing {
+                                        quranManager.translationFontSize = draftTranslationFontSize
+                                    }
+                                }
+                            )
+                            .tint(accent)
+                        }
+                    }
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+                    .onAppear {
+                        draftTranslationFontSize = quranManager.translationFontSize
+                    }
+                    .onChange(of: quranManager.translationFontSize) { _, newVal in
+                        if abs(draftTranslationFontSize - newVal) >= 0.5 {
+                            draftTranslationFontSize = newVal
+                        }
+                    }
+
+                    // Tafsir Text Size Slider Card (120fps local draft state)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Tafsir Text Size")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Text("\(Int(draftTafsirFontSize)) pt • \(quranManager.selectedTafsir.shortName)")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(secondaryText)
+                            }
+                            Spacer()
+                            NavigationLink(value: SettingsSectionDestination.quranTafsir) {
+                                Text("Change")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Text(
+                            quranManager.selectedTafsir.isRTL || quranManager.selectedTafsir == .none
+                                ? "إن الله تعالى لا يستحيي من الحق أن يذكر شيئًا ما"
+                                : "Indeed, Allah is not timid to present an example..."
+                        )
+                        .font(.system(size: CGFloat(draftTafsirFontSize)))
+                        .foregroundStyle(primaryText.opacity(0.9))
+                        .multilineTextAlignment((quranManager.selectedTafsir.isRTL || quranManager.selectedTafsir == .none) ? .trailing : .leading)
+                        .frame(maxWidth: .infinity, alignment: (quranManager.selectedTafsir.isRTL || quranManager.selectedTafsir == .none) ? .trailing : .leading)
+                        .padding(10)
+                        .background(primaryText.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                        Slider(
+                            value: $draftTafsirFontSize,
+                            in: 14...34,
+                            step: 1,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    quranManager.tafsirFontSize = draftTafsirFontSize
+                                }
+                            }
+                        )
+                        .tint(accent)
+                    }
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+                    .onAppear {
+                        draftTafsirFontSize = quranManager.tafsirFontSize
+                    }
+                    .onChange(of: quranManager.tafsirFontSize) { _, newVal in
+                        if abs(draftTafsirFontSize - newVal) >= 0.5 {
+                            draftTafsirFontSize = newVal
+                        }
+                    }
+
                     // Reading Layout & Display Toggles
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Reading Layout")
@@ -606,7 +775,6 @@ struct SettingsView: View {
                         Toggle("Line Separators", isOn: $quranManager.showLineSeparators).tint(accent)
                         Toggle("Page Numbers", isOn: $quranManager.showPageNumbers).tint(accent)
                         Toggle("Show Hizb & Sajda Info", isOn: $quranManager.showHizbInfo).tint(accent)
-                        Toggle("English Translation", isOn: $quranManager.showTranslation).tint(accent)
                         Toggle("Disable Standby While Reading", isOn: $quranManager.disableStandbyWhileReading).tint(accent)
                         Toggle("Background Audio", isOn: $audioManager.backgroundAudioEnabled).tint(accent)
 
@@ -835,6 +1003,134 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Quran Font")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - 1e. Tafsir Picker & Text Size Sub-View (Screen 1 -> Al-Moyasar, Sahih, Ibn Katheer, As-Sa'di, Hide)
+
+    private func quranTafsirSubView(
+        isDark: Bool,
+        bg: Color,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        ZStack {
+            bg.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Choose a Tafsir to display in a resizable split pane at the bottom of the Quran reader. Drag the wave handle up or down to adjust its height.")
+                        .font(.caption)
+                        .foregroundStyle(secondaryText)
+                        .padding(.horizontal, 4)
+
+                    VStack(spacing: 8) {
+                        ForEach(QuranTafsirSource.allCases) { source in
+                            let isSelected = quranManager.selectedTafsir == source
+                            Button {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    quranManager.selectedTafsir = source
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 8) {
+                                            Text(source.displayName)
+                                                .font(.subheadline.weight(isSelected ? .bold : .semibold))
+                                                .foregroundStyle(primaryText)
+
+                                            if !source.badgeTitle.isEmpty {
+                                                Text(source.badgeTitle)
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(isSelected ? accent : secondaryText)
+                                                    .padding(.horizontal, 8)
+                                                    .padding(.vertical, 2)
+                                                    .background(
+                                                        (isSelected ? accent : primaryText).opacity(0.10),
+                                                        in: Capsule()
+                                                    )
+                                            }
+                                        }
+                                        Text(source.subtitle)
+                                            .font(.caption2)
+                                            .foregroundStyle(secondaryText)
+                                    }
+
+                                    Spacer()
+
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .font(.body)
+                                        .foregroundStyle(isSelected ? accent : secondaryText.opacity(0.35))
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .background(
+                                    isSelected ? accent.opacity(0.13) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(10)
+                    .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+
+                    // Tafsir Font Size Slider inside Tafsir picker for instant convenience
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Tafsir Text Size")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(primaryText)
+                            Spacer()
+                            Text("\(Int(draftTafsirFontSize)) pt")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(accent)
+                        }
+
+                        Text(
+                            quranManager.selectedTafsir.isRTL || quranManager.selectedTafsir == .none
+                                ? "إن الله تعالى لا يستحيي من الحق أن يذكر شيئًا ما، قلَّ أو كثر"
+                                : "Indeed, Allah is not timid to present an example — that of a mosquito or what is smaller than it."
+                        )
+                        .font(.system(size: CGFloat(draftTafsirFontSize)))
+                        .foregroundStyle(primaryText.opacity(0.92))
+                        .multilineTextAlignment((quranManager.selectedTafsir.isRTL || quranManager.selectedTafsir == .none) ? .trailing : .leading)
+                        .frame(maxWidth: .infinity, alignment: (quranManager.selectedTafsir.isRTL || quranManager.selectedTafsir == .none) ? .trailing : .leading)
+                        .padding(12)
+                        .background(primaryText.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                        Slider(
+                            value: $draftTafsirFontSize,
+                            in: 14...34,
+                            step: 1,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    quranManager.tafsirFontSize = draftTafsirFontSize
+                                }
+                            }
+                        )
+                        .tint(accent)
+                    }
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(border, lineWidth: 1))
+                    .onAppear {
+                        draftTafsirFontSize = quranManager.tafsirFontSize
+                    }
+                    .onChange(of: quranManager.tafsirFontSize) { _, newVal in
+                        if abs(draftTafsirFontSize - newVal) >= 0.5 {
+                            draftTafsirFontSize = newVal
+                        }
+                    }
+                }
+                .padding(20)
+            }
+        }
+        .navigationTitle("Tafsir")
         .navigationBarTitleDisplayMode(.inline)
     }
 
