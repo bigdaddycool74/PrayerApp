@@ -305,6 +305,9 @@ final class QuranManager: ObservableObject {
 
     // MARK: - Local + iCloud KVS Persistence
 
+    private let jsonEncoder = JSONEncoder()
+    private let jsonDecoder = JSONDecoder()
+
     private func loadProgressAndBookmarks() {
         let defaults = UserDefaults.standard
         let kvStore = NSUbiquitousKeyValueStore.default
@@ -313,11 +316,11 @@ final class QuranManager: ObservableObject {
         // Last Read: pick freshest between local UserDefaults and iCloud KVS
         var lastReadCandidates: [QuranLastRead] = []
         if let localData = defaults.data(forKey: Keys.lastRead),
-           let decoded = try? JSONDecoder().decode(QuranLastRead.self, from: localData) {
+           let decoded = try? jsonDecoder.decode(QuranLastRead.self, from: localData) {
             lastReadCandidates.append(decoded)
         }
         if let cloudData = kvStore.data(forKey: Keys.lastRead),
-           let decoded = try? JSONDecoder().decode(QuranLastRead.self, from: cloudData) {
+           let decoded = try? jsonDecoder.decode(QuranLastRead.self, from: cloudData) {
             lastReadCandidates.append(decoded)
         }
         if let freshest = lastReadCandidates.max(by: { $0.updatedAt < $1.updatedAt }) {
@@ -326,22 +329,22 @@ final class QuranManager: ObservableObject {
 
         // Bookmarks
         if let localData = defaults.data(forKey: Keys.bookmarks),
-           let decoded = try? JSONDecoder().decode([QuranBookmark].self, from: localData) {
+           let decoded = try? jsonDecoder.decode([QuranBookmark].self, from: localData) {
             self.bookmarks = decoded
         } else if let cloudData = kvStore.data(forKey: Keys.bookmarks),
-                  let decoded = try? JSONDecoder().decode([QuranBookmark].self, from: cloudData) {
+                  let decoded = try? jsonDecoder.decode([QuranBookmark].self, from: cloudData) {
             self.bookmarks = decoded
         }
     }
 
     private func persistLastRead(_ value: QuranLastRead) {
-        guard let data = try? JSONEncoder().encode(value) else { return }
+        guard let data = try? jsonEncoder.encode(value) else { return }
         UserDefaults.standard.set(data, forKey: Keys.lastRead)
         NSUbiquitousKeyValueStore.default.set(data, forKey: Keys.lastRead)
     }
 
     private func persistBookmarks() {
-        guard let data = try? JSONEncoder().encode(bookmarks) else { return }
+        guard let data = try? jsonEncoder.encode(bookmarks) else { return }
         UserDefaults.standard.set(data, forKey: Keys.bookmarks)
         NSUbiquitousKeyValueStore.default.set(data, forKey: Keys.bookmarks)
     }

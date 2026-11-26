@@ -47,10 +47,6 @@ enum QuranScriptStyle: String, CaseIterable, Identifiable, Codable {
         self == .uthmanic
     }
 
-    var alwaysUsesTajweedColors: Bool {
-        self == .mushafTajweed
-    }
-
     var usesIndoPakText: Bool {
         self == .indopak
     }
@@ -296,10 +292,6 @@ enum QuranTextHelper {
             }
             return String(char)
         }.joined()
-    }
-
-    static func verseEndMarker(_ ayahNumber: Int) -> String {
-        " (\(arabicNumerals(ayahNumber))) "
     }
 
     /// Thread-safe cache for crisp Retina circle badges with Arabic-Indic ayah numerals centered inside,

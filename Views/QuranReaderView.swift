@@ -756,19 +756,25 @@ private final class MushafPageTableCell: UITableViewCell {
 private enum ContinuousMushafRow {
     case surahHeader(surah: QuranSurah)
     case mushafPage(surah: QuranSurah, chunk: QuranMushafPageChunk, pageFooterNumber: Int?)
-
-    var surahNumber: Int {
-        switch self {
-        case .surahHeader(let s): return s.number
-        case .mushafPage(let s, _, _): return s.number
-        }
-    }
 }
 
 private struct ContinuousMushafIndex {
     let rows: [ContinuousMushafRow]
     let surahHeaderRow: [Int: Int]
     let pageRowsBySurah: [Int: [(firstAyah: Int, lastAyah: Int, row: Int)]]
+
+    private static var cachedFullIndex: ContinuousMushafIndex?
+
+    static func cached(for surahs: [QuranSurah]) -> ContinuousMushafIndex {
+        if surahs.count == 114, let existing = cachedFullIndex {
+            return existing
+        }
+        let built = build(from: surahs)
+        if surahs.count == 114 {
+            cachedFullIndex = built
+        }
+        return built
+    }
 
     static func build(from surahs: [QuranSurah]) -> ContinuousMushafIndex {
         // First collect all (surah, chunk) pairs to know exact Mushaf page boundaries across surahs
@@ -884,7 +890,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
 
         context.coordinator.tableView = tableView
         context.coordinator.screenScale = UIScreen.main.scale
-        context.coordinator.index = ContinuousMushafIndex.build(from: allSurahs)
+        context.coordinator.index = ContinuousMushafIndex.cached(for: allSurahs)
         context.coordinator.lastConfig = config
         context.coordinator.lastReportedSurah = initialSurahNumber
         context.coordinator.lastReportedAyah = initialAyahNumber
@@ -899,7 +905,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
 
         // Rebuild index only if surahs finished loading asynchronously
         if context.coordinator.index.rows.isEmpty && !allSurahs.isEmpty {
-            context.coordinator.index = ContinuousMushafIndex.build(from: allSurahs)
+            context.coordinator.index = ContinuousMushafIndex.cached(for: allSurahs)
             UIView.performWithoutAnimation {
                 uiView.reloadData()
             }

@@ -774,12 +774,6 @@ final class QuranAudioManager: NSObject, ObservableObject {
         refreshDownloadedIndex()
     }
 
-    func downloadedCount(for reciter: QuranReciter) -> Int {
-        let dir = reciterDirectory(for: reciter)
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        return files.filter { $0.hasSuffix(".mp3") }.count
-    }
-
     func downloadedBytes(for reciter: QuranReciter) -> Int64 {
         let dir = reciterDirectory(for: reciter)
         let urls = (try? FileManager.default.contentsOfDirectory(
@@ -824,11 +818,15 @@ final class QuranAudioManager: NSObject, ObservableObject {
         return String(format: "%d:%02d", mins, secs)
     }
 
-    static func formatBytes(_ bytes: Int64) -> String {
+    private static let byteCountFormatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useMB, .useGB, .useKB]
         formatter.countStyle = .file
-        return formatter.string(fromByteCount: bytes)
+        return formatter
+    }()
+
+    static func formatBytes(_ bytes: Int64) -> String {
+        byteCountFormatter.string(fromByteCount: bytes)
     }
 }
 
