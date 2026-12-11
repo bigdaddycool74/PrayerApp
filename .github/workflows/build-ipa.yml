@@ -178,6 +178,94 @@ jobs:
           path: PrayerApp.ipa
           retention-days: 90
 
+      - name: Stage FlareStore Repo & IPA for Oracle VPS
+        env:
+          REPO_SECRET_PATH: ${{ secrets.REPO_SECRET_PATH }}
+        run: |
+          set -euo pipefail
+
+          CLEAN_SECRET_PATH="${REPO_SECRET_PATH:-}"
+          CLEAN_SECRET_PATH="${CLEAN_SECRET_PATH//\/opt\/flarestore-repo\//}"
+          CLEAN_SECRET_PATH="${CLEAN_SECRET_PATH//opt\/flarestore-repo\//}"
+          CLEAN_SECRET_PATH="$(printf '%s' "${CLEAN_SECRET_PATH}" | sed -e 's#^/*##' -e 's#/*$##')"
+          if [ -z "${CLEAN_SECRET_PATH}" ]; then
+            echo "::error::REPO_SECRET_PATH secret is empty or invalid after cleaning. Set it to the Oracle VPS subfolder name."
+            exit 1
+          fi
+          echo "::add-mask::${CLEAN_SECRET_PATH}"
+          echo "CLEAN_SECRET_PATH=${CLEAN_SECRET_PATH}" >> "$GITHUB_ENV"
+
+          PLIST="Payload/PrayerAndQibla.app/Info.plist"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${PLIST}" 2>/dev/null || true)
+          SHORT_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${PLIST}" 2>/dev/null || true)
+          BUILD_VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${PLIST}" 2>/dev/null || true)
+          BUNDLE_ID="${BUNDLE_ID:-com.bigdaddycool74.PrayerApp}"
+          SHORT_VER="${SHORT_VER:-${{ steps.version.outputs.app_version }}}"
+          BUILD_VER="${BUILD_VER:-${{ steps.version.outputs.build_num }}}"
+          IPA_SIZE=$(stat -f%z PrayerApp.ipa)
+          echo "Bundle: ${BUNDLE_ID} Version: ${SHORT_VER} (${BUILD_VER}) Size: ${IPA_SIZE}"
+
+          rm -rf vps-deploy
+          mkdir -p vps-deploy/ipas
+          cp PrayerApp.ipa "vps-deploy/ipas/PrayerApp-${SHORT_VER}.ipa"
+
+          HAS_ICON=false
+          for f in $(find Assets.xcassets -path "*AppIcon.appiconset/*.png" 2>/dev/null); do
+            W=$(sips -g pixelWidth "$f" 2>/dev/null | awk '/pixelWidth/{print $2}')
+            H=$(sips -g pixelHeight "$f" 2>/dev/null | awk '/pixelHeight/{print $2}')
+            if [ "${W}" = "1024" ] && [ "${H}" = "1024" ]; then
+              cp "$f" vps-deploy/icon.png
+              HAS_ICON=true
+              break
+            fi
+          done
+          echo "Icon staged: ${HAS_ICON}"
+
+          BASE_URL="https://repo.bigdaddycool74.duckdns.org/${CLEAN_SECRET_PATH}"
+          export BASE_URL BUNDLE_ID SHORT_VER BUILD_VER IPA_SIZE HAS_ICON
+          python3 - <<'PY'
+          import json, os, datetime
+          base = os.environ["BASE_URL"]
+          ver = os.environ["SHORT_VER"]
+          app = {
+              "name": "Prayer Qibla",
+              "bundleIdentifier": os.environ["BUNDLE_ID"],
+              "developerName": "bigdaddycool74",
+              "subtitle": "Prayer times, Qibla & Quran",
+              "localizedDescription": "Prayer times, Athan, Qibla direction, and Quran.",
+              "version": ver,
+              "versionDate": datetime.date.today().isoformat(),
+              "downloadURL": f"{base}/ipas/PrayerApp-{ver}.ipa",
+              "size": int(os.environ["IPA_SIZE"]),
+              "versions": [{
+                  "version": ver,
+                  "buildVersion": os.environ["BUILD_VER"],
+                  "date": datetime.date.today().isoformat(),
+                  "downloadURL": f"{base}/ipas/PrayerApp-{ver}.ipa",
+                  "size": int(os.environ["IPA_SIZE"]),
+              }],
+          }
+          repo = {"name": "Prayer Qibla Repo", "identifier": "com.bigdaddycool74.repo", "apps": [app]}
+          if os.environ["HAS_ICON"] == "true":
+              app["iconURL"] = f"{base}/icon.png"
+              repo["iconURL"] = f"{base}/icon.png"
+          with open("vps-deploy/repo.json", "w") as fh:
+              json.dump(repo, fh, indent=2)
+          PY
+          find vps-deploy -type f
+
+      - name: Deploy IPA & repo.json to Oracle VPS (FlareStore)
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST || secrets.VPS_HOS }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          source: "vps-deploy/*"
+          target: "/opt/flarestore-repo/${{ env.CLEAN_SECRET_PATH }}"
+          strip_components: 1
+          overwrite: true
+
       - name: Publish GitHub Release with Sideloadable IPA
         uses: softprops/action-gh-release@v2
         with:
