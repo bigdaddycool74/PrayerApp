@@ -15,6 +15,14 @@ struct SharedPrayerSnapshot: Codable, Equatable {
     var useHanafiAsr: Bool = false
     var appearanceModeRawValue: String = "Night Mode"
     var accentThemeRawValue: String = "Emerald"
+    var hijriDayOffset: Int = 0
+    var showHijriEventBadges: Bool = true
+    var showEventEid: Bool = true
+    var showEventArafah: Bool = true
+    var showEventRamadan: Bool = true
+    var showEventWhiteDays: Bool = true
+    var showEventMonThuFasts: Bool = true
+    var showEventNewYearAshura: Bool = true
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
 
     enum CodingKeys: String, CodingKey {
@@ -25,6 +33,14 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         case useHanafiAsr
         case appearanceModeRawValue
         case accentThemeRawValue
+        case hijriDayOffset
+        case showHijriEventBadges
+        case showEventEid
+        case showEventArafah
+        case showEventRamadan
+        case showEventWhiteDays
+        case showEventMonThuFasts
+        case showEventNewYearAshura
         case updatedAt
     }
 
@@ -36,6 +52,14 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         useHanafiAsr: Bool = false,
         appearanceModeRawValue: String = "Night Mode",
         accentThemeRawValue: String = "Emerald",
+        hijriDayOffset: Int = 0,
+        showHijriEventBadges: Bool = true,
+        showEventEid: Bool = true,
+        showEventArafah: Bool = true,
+        showEventRamadan: Bool = true,
+        showEventWhiteDays: Bool = true,
+        showEventMonThuFasts: Bool = true,
+        showEventNewYearAshura: Bool = true,
         updatedAt: Date = Date(timeIntervalSince1970: 0)
     ) {
         self.latitude = latitude
@@ -45,6 +69,14 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         self.useHanafiAsr = useHanafiAsr
         self.appearanceModeRawValue = appearanceModeRawValue
         self.accentThemeRawValue = accentThemeRawValue
+        self.hijriDayOffset = max(-2, min(2, hijriDayOffset))
+        self.showHijriEventBadges = showHijriEventBadges
+        self.showEventEid = showEventEid
+        self.showEventArafah = showEventArafah
+        self.showEventRamadan = showEventRamadan
+        self.showEventWhiteDays = showEventWhiteDays
+        self.showEventMonThuFasts = showEventMonThuFasts
+        self.showEventNewYearAshura = showEventNewYearAshura
         self.updatedAt = updatedAt
     }
 
@@ -57,6 +89,15 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         useHanafiAsr = try container.decodeIfPresent(Bool.self, forKey: .useHanafiAsr) ?? false
         appearanceModeRawValue = try container.decodeIfPresent(String.self, forKey: .appearanceModeRawValue) ?? "Night Mode"
         accentThemeRawValue = try container.decodeIfPresent(String.self, forKey: .accentThemeRawValue) ?? "Emerald"
+        let rawOffset = try container.decodeIfPresent(Int.self, forKey: .hijriDayOffset) ?? 0
+        hijriDayOffset = max(-2, min(2, rawOffset))
+        showHijriEventBadges = try container.decodeIfPresent(Bool.self, forKey: .showHijriEventBadges) ?? true
+        showEventEid = try container.decodeIfPresent(Bool.self, forKey: .showEventEid) ?? true
+        showEventArafah = try container.decodeIfPresent(Bool.self, forKey: .showEventArafah) ?? true
+        showEventRamadan = try container.decodeIfPresent(Bool.self, forKey: .showEventRamadan) ?? true
+        showEventWhiteDays = try container.decodeIfPresent(Bool.self, forKey: .showEventWhiteDays) ?? true
+        showEventMonThuFasts = try container.decodeIfPresent(Bool.self, forKey: .showEventMonThuFasts) ?? true
+        showEventNewYearAshura = try container.decodeIfPresent(Bool.self, forKey: .showEventNewYearAshura) ?? true
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 1)
     }
 
@@ -68,7 +109,15 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         authorityRawValue == other.authorityRawValue &&
         useHanafiAsr == other.useHanafiAsr &&
         appearanceModeRawValue == other.appearanceModeRawValue &&
-        accentThemeRawValue == other.accentThemeRawValue
+        accentThemeRawValue == other.accentThemeRawValue &&
+        hijriDayOffset == other.hijriDayOffset &&
+        showHijriEventBadges == other.showHijriEventBadges &&
+        showEventEid == other.showEventEid &&
+        showEventArafah == other.showEventArafah &&
+        showEventRamadan == other.showEventRamadan &&
+        showEventWhiteDays == other.showEventWhiteDays &&
+        showEventMonThuFasts == other.showEventMonThuFasts &&
+        showEventNewYearAshura == other.showEventNewYearAshura
     }
 }
 
@@ -309,6 +358,63 @@ struct WidgetPrayerRow: Identifiable, Equatable {
     var id: String { slot.id }
 }
 
+/// Visual category and color palette for Hijri calendar event pills and calendar dots.
+enum HijriEventCategory: String, Equatable {
+    case eid
+    case arafah
+    case ramadan
+    case whiteDays
+    case monThuFast
+    case newYearAshura
+
+    var primaryColor: Color {
+        switch self {
+        case .eid:
+            return Color(red: 0.063, green: 0.725, blue: 0.506)   // Emerald #10B981
+        case .arafah:
+            return Color(red: 0.961, green: 0.620, blue: 0.043)   // Amber-Gold #F59E0B
+        case .ramadan, .newYearAshura:
+            return Color(red: 0.831, green: 0.686, blue: 0.216)   // Warm Gold #D4AF37
+        case .whiteDays:
+            return Color(red: 0.898, green: 0.906, blue: 0.922)   // Silver-White #E5E7EB
+        case .monThuFast:
+            return Color(red: 0.220, green: 0.741, blue: 0.973)   // Sky-Blue #38BDF8
+        }
+    }
+
+    var secondaryColor: Color {
+        switch self {
+        case .eid:
+            return Color(red: 0.831, green: 0.686, blue: 0.216)   // Warm Gold #D4AF37
+        default:
+            return primaryColor
+        }
+    }
+
+    /// High-contrast foreground color suitable for both dark and light themes.
+    func badgeTextColor(isDark: Bool) -> Color {
+        switch self {
+        case .whiteDays:
+            return isDark ? primaryColor : Color(red: 0.32, green: 0.36, blue: 0.42)
+        case .eid:
+            return isDark ? Color(red: 0.20, green: 0.86, blue: 0.64) : Color(red: 0.04, green: 0.56, blue: 0.39)
+        case .arafah:
+            return isDark ? primaryColor : Color(red: 0.74, green: 0.45, blue: 0.02)
+        case .ramadan, .newYearAshura:
+            return isDark ? Color(red: 0.92, green: 0.78, blue: 0.34) : Color(red: 0.62, green: 0.48, blue: 0.08)
+        case .monThuFast:
+            return isDark ? primaryColor : Color(red: 0.05, green: 0.49, blue: 0.73)
+        }
+    }
+}
+
+/// Active Hijri calendar event badge displayed on the Prayer tab Date Card and Calendar picker.
+struct HijriEventBadge: Equatable {
+    let title: String
+    let category: HijriEventCategory
+    let icon: String
+}
+
 /// Pure, thread-safe calculation and theming helpers shared by WidgetKit views & timeline provider.
 enum SharedPrayerCalculator {
     static let gregorianCalendar: Calendar = {
@@ -386,12 +492,100 @@ enum SharedPrayerCalculator {
         return formatter
     }()
 
-    static func hijriDateString(for date: Date) -> String {
-        hijriFullFormatter.string(from: date)
+    static func hijriAdjustedDate(for date: Date, dayOffset: Int) -> Date {
+        guard dayOffset != 0 else { return date }
+        return gregorianCalendar.date(byAdding: .day, value: dayOffset, to: date) ?? date
     }
 
-    static func hijriDayAndMonthYear(for date: Date) -> (day: String, monthYear: String) {
-        (hijriDayFormatter.string(from: date), hijriMonthYearFormatter.string(from: date))
+    static func hijriDateString(for date: Date, dayOffset: Int = 0) -> String {
+        hijriFullFormatter.string(from: hijriAdjustedDate(for: date, dayOffset: dayOffset))
+    }
+
+    static func hijriDayAndMonthYear(for date: Date, dayOffset: Int = 0) -> (day: String, monthYear: String) {
+        let adjusted = hijriAdjustedDate(for: date, dayOffset: dayOffset)
+        return (hijriDayFormatter.string(from: adjusted), hijriMonthYearFormatter.string(from: adjusted))
+    }
+
+    /// Evaluates whether a Gregorian `date` (with `dayOffset` applied to its Hijri date)
+    /// matches any enabled Islamic calendar event.
+    static func hijriEvent(
+        for date: Date,
+        dayOffset: Int,
+        showMaster: Bool,
+        showEid: Bool,
+        showArafah: Bool,
+        showRamadan: Bool,
+        showWhiteDays: Bool,
+        showMonThuFasts: Bool,
+        showNewYearAshura: Bool
+    ) -> HijriEventBadge? {
+        guard showMaster else { return nil }
+
+        let adjusted = hijriAdjustedDate(for: date, dayOffset: dayOffset)
+        let hijriComps = hijriCalendar.dateComponents([.month, .day], from: adjusted)
+        guard let month = hijriComps.month, let day = hijriComps.day else { return nil }
+
+        let isEidOrTashreeq = (month == 10 && day == 1) || (month == 12 && (10...13).contains(day))
+
+        // 1. Eid al-Fitr & Eid al-Adha / Tashreeq
+        if showEid {
+            if month == 10 && day == 1 {
+                return HijriEventBadge(title: "Eid al-Fitr", category: .eid, icon: "sparkles")
+            }
+            if month == 12 && day == 10 {
+                return HijriEventBadge(title: "Eid al-Adha", category: .eid, icon: "sparkles")
+            }
+            if month == 12 && (11...13).contains(day) {
+                return HijriEventBadge(title: "Days of Tashreeq", category: .eid, icon: "sparkles")
+            }
+        }
+
+        // 2. Day of Arafah (9 Dhul Hijjah)
+        if showArafah && month == 12 && day == 9 {
+            return HijriEventBadge(title: "Day of Arafah", category: .arafah, icon: "sun.max.fill")
+        }
+
+        // 3. Ramadan & Last 10 Nights (1-30 Ramadan)
+        if showRamadan && month == 9 {
+            if day >= 21 {
+                return HijriEventBadge(title: "Last 10 Nights • Ramadan", category: .ramadan, icon: "moon.stars.fill")
+            } else if day == 1 {
+                return HijriEventBadge(title: "Ramadan Begins", category: .ramadan, icon: "moon.stars.fill")
+            } else {
+                return HijriEventBadge(title: "Ramadan • Day \(day)", category: .ramadan, icon: "moon.stars.fill")
+            }
+        }
+
+        // 4. Islamic New Year & Ashura (1, 9, 10 Muharram)
+        if showNewYearAshura && month == 1 {
+            if day == 1 {
+                return HijriEventBadge(title: "Islamic New Year", category: .newYearAshura, icon: "star.fill")
+            }
+            if day == 9 {
+                return HijriEventBadge(title: "Tasu'a • 9 Muharram", category: .newYearAshura, icon: "moon.fill")
+            }
+            if day == 10 {
+                return HijriEventBadge(title: "Day of Ashura", category: .newYearAshura, icon: "moon.fill")
+            }
+        }
+
+        // 5. White Days / Ayyam al-Beed (13, 14, 15 outside Ramadan & Eid/Tashreeq)
+        if showWhiteDays && month != 9 && !isEidOrTashreeq && (13...15).contains(day) {
+            return HijriEventBadge(title: "White Days", category: .whiteDays, icon: "moon.circle.fill")
+        }
+
+        // 6. Monday & Thursday Sunnah Fasts (outside Ramadan & Eid/Tashreeq)
+        if showMonThuFasts && month != 9 && !isEidOrTashreeq {
+            let weekday = gregorianCalendar.component(.weekday, from: date)
+            if weekday == 2 {
+                return HijriEventBadge(title: "Monday Sunnah Fast", category: .monThuFast, icon: "sun.haze.fill")
+            }
+            if weekday == 5 {
+                return HijriEventBadge(title: "Thursday Sunnah Fast", category: .monThuFast, icon: "sun.haze.fill")
+            }
+        }
+
+        return nil
     }
 
     static func formattedTime(_ date: Date, includePeriod: Bool = true) -> String {

@@ -10,6 +10,7 @@ enum SettingsSectionDestination: Hashable {
     case quranDownloads
     case appearance
     case calculation
+    case hijriCalendar
     case location
 }
 
@@ -98,6 +99,18 @@ struct SettingsView: View {
                             icon: "compass.drawing",
                             title: "Prayer Calculation Method",
                             subtitle: "\(prayerManager.authority.rawValue)\(prayerManager.useHanafiAsr ? " • Hanafi" : "")",
+                            card: card,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            border: border,
+                            accent: accent
+                        )
+
+                        settingsCategoryRow(
+                            destination: .hijriCalendar,
+                            icon: "moon.stars.fill",
+                            title: "Hijri Calendar & Events",
+                            subtitle: hijriSettingsSummary,
                             card: card,
                             primaryText: primaryText,
                             secondaryText: secondaryText,
@@ -263,6 +276,8 @@ struct SettingsView: View {
             appearanceSubView(bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .calculation:
             calculationSubView(bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+        case .hijriCalendar:
+            hijriCalendarSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .location:
             locationSubView(bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         }
@@ -1322,6 +1337,266 @@ struct SettingsView: View {
         }
         .navigationTitle("Calculation Method")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - 3b. Hijri Calendar & Events Sub-View
+
+    private var hijriSettingsSummary: String {
+        let offsetPart: String
+        if prayerManager.hijriDayOffset == 0 {
+            offsetPart = "Standard"
+        } else {
+            let sign = prayerManager.hijriDayOffset > 0 ? "+" : ""
+            let unit = abs(prayerManager.hijriDayOffset) == 1 ? "day" : "days"
+            offsetPart = "\(sign)\(prayerManager.hijriDayOffset) \(unit)"
+        }
+        return "\(offsetPart) • Badges \(prayerManager.showHijriEventBadges ? "On" : "Off")"
+    }
+
+    private func hijriCalendarSubView(
+        isDark: Bool,
+        bg: Color,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let offset = prayerManager.hijriDayOffset
+        let offsetLabel: String = {
+            if offset == 0 { return "0 days" }
+            let sign = offset > 0 ? "+" : ""
+            return "\(sign)\(offset) \(abs(offset) == 1 ? "day" : "days")"
+        }()
+
+        return ZStack {
+            bg.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    // Card 1: Moon-Sighting Offset Stepper (-2 to +2) + Live Preview
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Hijri Moon-Sighting Offset")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(primaryText)
+                                Text("Adjust the Hijri date by -2 to +2 days to match local moon sighting.")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+                            Spacer()
+                            if offset != 0 {
+                                Button("Reset") {
+                                    withAnimation(.snappy(duration: 0.2)) {
+                                        prayerManager.hijriDayOffset = 0
+                                    }
+                                }
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(accent.opacity(0.14), in: Capsule())
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        HStack(spacing: 12) {
+                            Button {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    prayerManager.hijriDayOffset = max(-2, prayerManager.hijriDayOffset - 1)
+                                }
+                            } label: {
+                                Image(systemName: "minus")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(offset <= -2 ? secondaryText.opacity(0.35) : primaryText)
+                                    .frame(width: 44, height: 38)
+                                    .background(primaryText.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(border, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(offset <= -2)
+
+                            VStack(spacing: 2) {
+                                Text(offsetLabel)
+                                    .font(.headline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(offset == 0 ? primaryText : accent)
+                                    .contentTransition(.numericText())
+
+                                Text(prayerManager.formattedHijriDate(for: Date()))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(secondaryText)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+                            .frame(maxWidth: .infinity)
+
+                            Button {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    prayerManager.hijriDayOffset = min(2, prayerManager.hijriDayOffset + 1)
+                                }
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(offset >= 2 ? secondaryText.opacity(0.35) : primaryText)
+                                    .frame(width: 44, height: 38)
+                                    .background(primaryText.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(border, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(offset >= 2)
+                        }
+                    }
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(border, lineWidth: 1)
+                    )
+
+                    // Card 2: Master + Granular Hijri Event Toggles
+                    VStack(spacing: 6) {
+                        Toggle(isOn: $prayerManager.showHijriEventBadges) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Show Hijri Event Badges")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(primaryText)
+                                Text("Highlight Islamic events on the Prayer tab and Date Picker")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+                        }
+                        .tint(accent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+
+                        Divider()
+                            .overlay(border)
+                            .padding(.vertical, 4)
+
+                        Group {
+                            hijriEventToggleRow(
+                                title: "Eid al-Fitr & Eid al-Adha",
+                                subtitle: "1 Shawwal; 10–13 Dhul Hijjah",
+                                category: .eid,
+                                isOn: $prayerManager.showEventEid,
+                                isDark: isDark,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                accent: accent
+                            )
+
+                            hijriEventToggleRow(
+                                title: "Day of Arafah",
+                                subtitle: "9 Dhul Hijjah",
+                                category: .arafah,
+                                isOn: $prayerManager.showEventArafah,
+                                isDark: isDark,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                accent: accent
+                            )
+
+                            hijriEventToggleRow(
+                                title: "Ramadan & Last 10 Nights",
+                                subtitle: "1–30 Ramadan",
+                                category: .ramadan,
+                                isOn: $prayerManager.showEventRamadan,
+                                isDark: isDark,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                accent: accent
+                            )
+
+                            hijriEventToggleRow(
+                                title: "White Days (Ayyam al-Beed)",
+                                subtitle: "13, 14, 15 of each Hijri month outside Ramadan",
+                                category: .whiteDays,
+                                isOn: $prayerManager.showEventWhiteDays,
+                                isDark: isDark,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                accent: accent
+                            )
+
+                            hijriEventToggleRow(
+                                title: "Monday & Thursday Sunnah Fasts",
+                                subtitle: "Mondays & Thursdays outside Ramadan & Eid",
+                                category: .monThuFast,
+                                isOn: $prayerManager.showEventMonThuFasts,
+                                isDark: isDark,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                accent: accent
+                            )
+
+                            hijriEventToggleRow(
+                                title: "Islamic New Year & Ashura",
+                                subtitle: "1 Muharram & 9–10 Muharram",
+                                category: .newYearAshura,
+                                isOn: $prayerManager.showEventNewYearAshura,
+                                isDark: isDark,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                accent: accent
+                            )
+                        }
+                        .disabled(!prayerManager.showHijriEventBadges)
+                        .opacity(prayerManager.showHijriEventBadges ? 1.0 : 0.45)
+                    }
+                    .padding(12)
+                    .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(border, lineWidth: 1)
+                    )
+                }
+                .padding(20)
+            }
+        }
+        .navigationTitle("Hijri Calendar & Events")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func hijriEventToggleRow(
+        title: String,
+        subtitle: String,
+        category: HijriEventCategory,
+        isOn: Binding<Bool>,
+        isDark: Bool,
+        primaryText: Color,
+        secondaryText: Color,
+        accent: Color
+    ) -> some View {
+        Toggle(isOn: isOn) {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(
+                        category == .eid
+                            ? AnyShapeStyle(LinearGradient(colors: [category.primaryColor, category.secondaryColor], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            : AnyShapeStyle(category.badgeTextColor(isDark: isDark))
+                    )
+                    .frame(width: 9, height: 9)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(primaryText)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(secondaryText)
+                }
+            }
+        }
+        .tint(accent)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 
     // MARK: - 4. Location Sub-View

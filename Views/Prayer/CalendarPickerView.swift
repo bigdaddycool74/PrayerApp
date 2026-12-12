@@ -31,6 +31,7 @@ struct CalendarPickerView: View {
     }
 
     var body: some View {
+        let isDark = themeManager.isDark(systemScheme: systemScheme)
         let bg = themeManager.backgroundColor(systemScheme: systemScheme)
         let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
         let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
@@ -131,6 +132,7 @@ struct CalendarPickerView: View {
                 if let monthStart = monthStartDate(forOffset: monthOffset) {
                     singleMonthCard(
                         for: monthStart,
+                        isDark: isDark,
                         card: card,
                         primaryText: primaryText,
                         secondaryText: secondaryText,
@@ -192,6 +194,7 @@ struct CalendarPickerView: View {
 
     private func singleMonthCard(
         for monthStart: Date,
+        isDark: Bool,
         card: Color,
         primaryText: Color,
         secondaryText: Color,
@@ -246,12 +249,13 @@ struct CalendarPickerView: View {
             LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(0..<leadingEmptySlots, id: \.self) { _ in
                     Color.clear
-                        .frame(height: 46)
+                        .frame(height: 48)
                 }
 
                 ForEach(days, id: \.self) { dayDate in
                     dayCell(
                         for: dayDate,
+                        isDark: isDark,
                         primaryText: primaryText,
                         secondaryText: secondaryText,
                         accent: accent
@@ -268,24 +272,44 @@ struct CalendarPickerView: View {
     }
 
     private func dayCell(
-        for date: Date,
+        for gridDate: Date,
+        isDark: Bool,
         primaryText: Color,
         secondaryText: Color,
         accent: Color
     ) -> some View {
-        let isSelected = prayerManager.gregorianCalendar.isDate(date, inSameDayAs: prayerManager.selectedDate)
-        let isToday = prayerManager.gregorianCalendar.isDateInToday(date)
-        let primaryDayNum = activeCalendar.component(.day, from: date)
-        let secondaryCalendar = (calendarSystem == .western) ? prayerManager.hijriCalendar : prayerManager.gregorianCalendar
-        let secondaryDayNum = secondaryCalendar.component(.day, from: date)
+        // Resolve the real Gregorian date represented by this cell (accounting for hijriDayOffset in Hijri mode)
+        let realDate: Date = {
+            if calendarSystem == .hijri && prayerManager.hijriDayOffset != 0 {
+                return prayerManager.gregorianCalendar.date(
+                    byAdding: .day,
+                    value: -prayerManager.hijriDayOffset,
+                    to: gridDate
+                ) ?? gridDate
+            }
+            return gridDate
+        }()
+
+        let isSelected = prayerManager.gregorianCalendar.isDate(realDate, inSameDayAs: prayerManager.selectedDate)
+        let isToday = prayerManager.gregorianCalendar.isDateInToday(realDate)
+        let adjustedHijriDate = prayerManager.hijriAdjustedDate(for: realDate)
+
+        let primaryDayNum: Int = (calendarSystem == .western)
+            ? prayerManager.gregorianCalendar.component(.day, from: realDate)
+            : prayerManager.hijriCalendar.component(.day, from: adjustedHijriDate)
+        let secondaryDayNum: Int = (calendarSystem == .western)
+            ? prayerManager.hijriCalendar.component(.day, from: adjustedHijriDate)
+            : prayerManager.gregorianCalendar.component(.day, from: realDate)
+
+        let event = prayerManager.hijriEvent(for: realDate)
 
         return Button {
             withAnimation(.snappy(duration: 0.22)) {
-                prayerManager.selectedDate = date
+                prayerManager.selectedDate = realDate
             }
             dismiss()
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 1.5) {
                 Text("\(primaryDayNum)")
                     .font(.subheadline.weight(isSelected || isToday ? .bold : .medium))
                     .foregroundStyle(
@@ -298,9 +322,39 @@ struct CalendarPickerView: View {
                     .foregroundStyle(
                         isSelected ? .black.opacity(0.75) : secondaryText.opacity(0.7)
                     )
+
+                // Subtle 4pt Hijri event indicator dot directly beneath secondary date number
+                Group {
+                    if let event {
+                        if event.category == .eid {
+                            Circle()
+                                .fill(
+                                    isSelected
+                                        ? AnyShapeStyle(Color.black.opacity(0.65))
+                                        : AnyShapeStyle(
+                                            LinearGradient(
+                                                colors: [event.category.primaryColor, event.category.secondaryColor],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                )
+                        } else {
+                            Circle()
+                                .fill(
+                                    isSelected
+                                        ? Color.black.opacity(0.65)
+                                        : event.category.badgeTextColor(isDark: isDark)
+                                )
+                        }
+                    } else {
+                        Circle().fill(Color.clear)
+                    }
+                }
+                .frame(width: 4, height: 4)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 46)
+            .frame(height: 48)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(
@@ -320,14 +374,26 @@ struct CalendarPickerView: View {
 
     private func monthStartDate(forOffset offset: Int) -> Date? {
         let cal = activeCalendar
-        let anchor = prayerManager.selectedDate
+        let anchor = (calendarSystem == .hijri)
+            ? prayerManager.hijriAdjustedDate(for: prayerManager.selectedDate)
+            : prayerManager.selectedDate
         let comps = cal.dateComponents([.year, .month], from: anchor)
         guard let startOfCurrentMonth = cal.date(from: comps) else { return nil }
         return cal.date(byAdding: .month, value: offset, to: startOfCurrentMonth)
     }
 
     private func leadingWeekdayOffset(for monthStart: Date) -> Int {
-        let weekday = activeCalendar.component(.weekday, from: monthStart)
+        let realFirstDay: Date = {
+            if calendarSystem == .hijri && prayerManager.hijriDayOffset != 0 {
+                return prayerManager.gregorianCalendar.date(
+                    byAdding: .day,
+                    value: -prayerManager.hijriDayOffset,
+                    to: monthStart
+                ) ?? monthStart
+            }
+            return monthStart
+        }()
+        let weekday = prayerManager.gregorianCalendar.component(.weekday, from: realFirstDay)
         return (weekday + 5) % 7
     }
 
@@ -365,8 +431,17 @@ struct CalendarPickerView: View {
     }
 
     private func secondaryMonthSubtitle(for monthStart: Date) -> String {
-        let formatter = (calendarSystem == .western) ? Self.hijriMonthFormatter : Self.westernMonthFormatter
-        return formatter.string(from: monthStart)
+        if calendarSystem == .western {
+            let adjusted = prayerManager.hijriAdjustedDate(for: monthStart)
+            return Self.hijriMonthFormatter.string(from: adjusted)
+        } else {
+            let realStart = prayerManager.gregorianCalendar.date(
+                byAdding: .day,
+                value: -prayerManager.hijriDayOffset,
+                to: monthStart
+            ) ?? monthStart
+            return Self.westernMonthFormatter.string(from: realStart)
+        }
     }
 }
 

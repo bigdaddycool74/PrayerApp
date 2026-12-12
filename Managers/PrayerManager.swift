@@ -137,6 +137,77 @@ final class PrayerManager: ObservableObject {
         }
     }
 
+    /// Hijri moon-sighting day adjustment (-2...+2 days, default 0).
+    @Published var hijriDayOffset: Int = 0 {
+        didSet {
+            let clamped = max(-2, min(2, hijriDayOffset))
+            if hijriDayOffset != clamped {
+                hijriDayOffset = clamped
+                return
+            }
+            if isInitialized {
+                SharedPrayerStore.update { $0.hijriDayOffset = self.hijriDayOffset }
+            }
+        }
+    }
+
+    /// Master toggle for Hijri event badges on the Prayer tab and event dots in the Calendar picker.
+    @Published var showHijriEventBadges: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update({ $0.showHijriEventBadges = self.showHijriEventBadges }, reloadWidgets: false)
+            }
+        }
+    }
+
+    @Published var showEventEid: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update({ $0.showEventEid = self.showEventEid }, reloadWidgets: false)
+            }
+        }
+    }
+
+    @Published var showEventArafah: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update({ $0.showEventArafah = self.showEventArafah }, reloadWidgets: false)
+            }
+        }
+    }
+
+    @Published var showEventRamadan: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update({ $0.showEventRamadan = self.showEventRamadan }, reloadWidgets: false)
+            }
+        }
+    }
+
+    @Published var showEventWhiteDays: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update({ $0.showEventWhiteDays = self.showEventWhiteDays }, reloadWidgets: false)
+            }
+        }
+    }
+
+    @Published var showEventMonThuFasts: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update({ $0.showEventMonThuFasts = self.showEventMonThuFasts }, reloadWidgets: false)
+            }
+        }
+    }
+
+    @Published var showEventNewYearAshura: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update({ $0.showEventNewYearAshura = self.showEventNewYearAshura }, reloadWidgets: false)
+            }
+        }
+    }
+
     /// Schedule items for `selectedDate`.
     @Published private(set) var dailySchedule: [ScheduledPrayerItem] = []
 
@@ -215,6 +286,14 @@ final class PrayerManager: ObservableObject {
             self.authority = parsedAuthority
         }
         self.useHanafiAsr = saved.useHanafiAsr
+        self.hijriDayOffset = max(-2, min(2, saved.hijriDayOffset))
+        self.showHijriEventBadges = saved.showHijriEventBadges
+        self.showEventEid = saved.showEventEid
+        self.showEventArafah = saved.showEventArafah
+        self.showEventRamadan = saved.showEventRamadan
+        self.showEventWhiteDays = saved.showEventWhiteDays
+        self.showEventMonThuFasts = saved.showEventMonThuFasts
+        self.showEventNewYearAshura = saved.showEventNewYearAshura
         self.isInitialized = true
 
         loadCompletionLog()
@@ -255,9 +334,34 @@ final class PrayerManager: ObservableObject {
         gregorianDateFormatter.string(from: selectedDate)
     }
 
-    /// Formatted Umm al-Qura Hijri date string (e.g., "11 Jumada al-Thani 1448 AH").
+    /// Returns `date` shifted by the user's Hijri moon-sighting offset (`hijriDayOffset`).
+    func hijriAdjustedDate(for date: Date) -> Date {
+        SharedPrayerCalculator.hijriAdjustedDate(for: date, dayOffset: hijriDayOffset)
+    }
+
+    /// Formatted Umm al-Qura Hijri date string for any `date` (applying `hijriDayOffset`).
+    func formattedHijriDate(for date: Date) -> String {
+        hijriDateFormatter.string(from: hijriAdjustedDate(for: date))
+    }
+
+    /// Formatted Umm al-Qura Hijri date string (e.g., "3 Rajab 1448 AH") with moon-sighting offset applied.
     var formattedHijriDate: String {
-        hijriDateFormatter.string(from: selectedDate)
+        formattedHijriDate(for: selectedDate)
+    }
+
+    /// Returns the active Hijri event badge for `date` based on `hijriDayOffset` and enabled toggles.
+    func hijriEvent(for date: Date) -> HijriEventBadge? {
+        SharedPrayerCalculator.hijriEvent(
+            for: date,
+            dayOffset: hijriDayOffset,
+            showMaster: showHijriEventBadges,
+            showEid: showEventEid,
+            showArafah: showEventArafah,
+            showRamadan: showEventRamadan,
+            showWhiteDays: showEventWhiteDays,
+            showMonThuFasts: showEventMonThuFasts,
+            showNewYearAshura: showEventNewYearAshura
+        )
     }
 
     /// Formats a prayer `Date` to local short time (e.g. "5:18 AM").

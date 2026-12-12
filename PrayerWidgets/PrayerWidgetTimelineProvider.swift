@@ -84,8 +84,8 @@ struct PrayerWidgetProvider: TimelineProvider {
 
     private func makeEntry(for date: Date, snapshot: SharedPrayerSnapshot) -> PrayerWidgetEntry {
         let calendar = SharedPrayerCalculator.gregorianCalendar
-        let hijriFull = SharedPrayerCalculator.hijriDateString(for: date)
-        let hijriParts = SharedPrayerCalculator.hijriDayAndMonthYear(for: date)
+        let hijriFull = SharedPrayerCalculator.hijriDateString(for: date, dayOffset: snapshot.hijriDayOffset)
+        let hijriParts = SharedPrayerCalculator.hijriDayAndMonthYear(for: date, dayOffset: snapshot.hijriDayOffset)
 
         guard let todayTimes = SharedPrayerCalculator.prayerTimes(for: date, snapshot: snapshot) else {
             let fallbackNext = date.addingTimeInterval(3600)

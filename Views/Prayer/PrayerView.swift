@@ -34,9 +34,9 @@ struct PrayerView: View {
         ZStack {
             bg.ignoresSafeArea()
 
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 heroCard(accent: accent)
-                dateScrollerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                dateScrollerBar(isDark: isDark, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                 scheduleListCard(
                     isDark: isDark,
                     card: card,
@@ -49,8 +49,8 @@ struct PrayerView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 18)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
+            .padding(.top, 6)
+            .padding(.bottom, 6)
         }
         .sheet(isPresented: $isShowingCalendarPicker) {
             CalendarPickerView()
@@ -198,8 +198,17 @@ struct PrayerView: View {
 
     // MARK: - Date Scroller Bar
 
-    private func dateScrollerBar(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
-        HStack(spacing: 8) {
+    private func dateScrollerBar(
+        isDark: Bool,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let activeEvent = prayerManager.hijriEvent(for: prayerManager.selectedDate)
+
+        return HStack(spacing: 8) {
             Button {
                 stepDateWithSlideEffect(byDays: -1)
             } label: {
@@ -213,7 +222,7 @@ struct PrayerView: View {
 
             Spacer(minLength: 4)
 
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 Button {
                     isShowingCalendarPicker = true
                 } label: {
@@ -242,7 +251,7 @@ struct PrayerView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Fixed-height status/action slot so card height never shifts when navigating dates
+                // Always preserve Today / Back to Today indicator right below the Hijri date
                 ZStack {
                     if prayerManager.isViewingToday {
                         HStack(spacing: 5) {
@@ -264,20 +273,24 @@ struct PrayerView: View {
                             HStack(spacing: 4) {
                                 Image(systemName: "arrow.uturn.backward")
                                     .font(.system(size: 9, weight: .bold))
-                                Text("Today")
+                                Text("Back to Today")
                                     .font(.caption2.weight(.bold))
                             }
                             .foregroundStyle(.black)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 3)
+                            .padding(.vertical, 2.5)
                             .background(accent, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .transition(.scale.combined(with: .opacity))
                     }
                 }
-                .frame(height: 22)
-                .padding(.top, 1)
+                .frame(height: 18)
+
+                if let event = activeEvent {
+                    hijriEventPill(event: event, isDark: isDark)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
             }
             .offset(x: dragOffset * 0.25)
 
@@ -295,13 +308,61 @@ struct PrayerView: View {
             .accessibilityLabel("Next Day")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
         .gesture(horizontalDateSwipeGesture)
+    }
+
+    private func hijriEventPill(event: HijriEventBadge, isDark: Bool) -> some View {
+        let fg = event.category.badgeTextColor(isDark: isDark)
+        let isEid = event.category == .eid
+        let primary = event.category.primaryColor
+        let secondary = event.category.secondaryColor
+
+        return HStack(spacing: 4) {
+            Image(systemName: event.icon)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(isEid ? secondary : fg)
+
+            Text(event.title)
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(fg)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 20)
+        .background(
+            Capsule().fill(
+                isEid
+                    ? AnyShapeStyle(
+                        LinearGradient(
+                            colors: [primary.opacity(isDark ? 0.20 : 0.14), secondary.opacity(isDark ? 0.18 : 0.12)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    : AnyShapeStyle(primary.opacity(isDark ? 0.14 : 0.12))
+            )
+        )
+        .overlay(
+            Capsule().stroke(
+                isEid
+                    ? AnyShapeStyle(
+                        LinearGradient(
+                            colors: [primary.opacity(0.55), secondary.opacity(0.55)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    : AnyShapeStyle(primary.opacity(isDark ? 0.35 : 0.30)),
+                lineWidth: 0.8
+            )
+        )
     }
 
     // MARK: - Prayer Schedule List (With Checkmark Circles + Monochrome Grey Notification Icons)
