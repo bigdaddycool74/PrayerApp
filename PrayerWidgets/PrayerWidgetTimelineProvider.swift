@@ -15,6 +15,8 @@ struct PrayerWidgetEntry: TimelineEntry {
     let sunriseTime: Date
     /// Start of the currently active prayer window (drives the lock-screen progress ring).
     let currentWindowStart: Date
+    /// Completed obligatory prayer rawValues (e.g. "Fajr", "Dhuhr") for `date`.
+    let completedToday: Set<String>
     let appearanceModeRawValue: String
     let accentThemeRawValue: String
 }
@@ -86,6 +88,7 @@ struct PrayerWidgetProvider: TimelineProvider {
         let calendar = SharedPrayerCalculator.gregorianCalendar
         let hijriFull = SharedPrayerCalculator.hijriDateString(for: date, dayOffset: snapshot.hijriDayOffset)
         let hijriParts = SharedPrayerCalculator.hijriDayAndMonthYear(for: date, dayOffset: snapshot.hijriDayOffset)
+        let completedSet = SharedPrayerCompletionStore.completedSlots(for: date)
 
         guard let todayTimes = SharedPrayerCalculator.prayerTimes(for: date, snapshot: snapshot) else {
             let fallbackNext = date.addingTimeInterval(3600)
@@ -101,6 +104,7 @@ struct PrayerWidgetProvider: TimelineProvider {
                 nextPrayerTime: fallbackNext,
                 sunriseTime: date,
                 currentWindowStart: date.addingTimeInterval(-3600),
+                completedToday: completedSet,
                 appearanceModeRawValue: snapshot.appearanceModeRawValue,
                 accentThemeRawValue: snapshot.accentThemeRawValue
             )
@@ -168,6 +172,7 @@ struct PrayerWidgetProvider: TimelineProvider {
             nextPrayerTime: nextTime,
             sunriseTime: todayTimes.sunrise,
             currentWindowStart: windowStart,
+            completedToday: completedSet,
             appearanceModeRawValue: snapshot.appearanceModeRawValue,
             accentThemeRawValue: snapshot.accentThemeRawValue
         )

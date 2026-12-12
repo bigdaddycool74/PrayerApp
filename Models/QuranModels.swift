@@ -422,6 +422,22 @@ struct QuranBookmark: Codable, Identifiable, Equatable {
     }
 }
 
+struct QuranWirdProgress: Codable, Equatable {
+    var dailyPageGoal: Int
+    var pagesReadByDay: [String: Int]
+    var visitedPagesByDay: [String: [Int]]
+    var khatmahPagesCompleted: Int
+    var updatedAt: Date
+
+    static let initial = QuranWirdProgress(
+        dailyPageGoal: 4,
+        pagesReadByDay: [:],
+        visitedPagesByDay: [:],
+        khatmahPagesCompleted: 0,
+        updatedAt: Date(timeIntervalSince1970: 0)
+    )
+}
+
 // MARK: - Arabic Formatting & Tajweed Color Rules
 
 enum QuranTextHelper {

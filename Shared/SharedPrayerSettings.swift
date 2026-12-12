@@ -312,6 +312,190 @@ enum SharedPrayerStore {
     }
 }
 
+/// Timestamped wrapper for daily prayer completion logs shared between the main app and interactive widgets.
+struct SharedPrayerCompletionRecord: Codable, Equatable {
+    var log: [String: [String]] = [:]
+    var updatedAt: Date = Date(timeIntervalSince1970: 0)
+}
+
+/// Resilient 4-channel store for syncing daily prayer check-ins (`yyyy-MM-dd` -> `[PrayerSlot.rawValue]`)
+/// between the main Prayer tab and interactive Home Screen widgets.
+enum SharedPrayerCompletionStore {
+    private static let legacyStandardKey = "prayer_completion_log_v1"
+    private static let recordKey = "shared_prayer_completion_record_v1"
+    private static let sharedContainerFileName = "prayer_completion_log_v1.json"
+    private static let ubiquitousKVStoreKey = "prayerapp.widget.completionRecord.v1.json"
+    private static let keychainService = "com.bigdaddycool74.prayerapp.shared.completion.v1"
+    private static let keychainAccount = "prayerCompletionPayload"
+
+    static func dateKey(for date: Date) -> String {
+        SharedPrayerCalculator.dayKeyString(for: date)
+    }
+
+    static func loadLog() -> [String: Set<String>] {
+        var candidates: [SharedPrayerCompletionRecord] = []
+
+        // Channel 1: App Group Shared Container JSON File
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
+                let fileURL = containerURL.appendingPathComponent(sharedContainerFileName)
+                if let data = try? Data(contentsOf: fileURL),
+                   let decoded = try? JSONDecoder().decode(SharedPrayerCompletionRecord.self, from: data) {
+                    candidates.append(decoded)
+                }
+            }
+        }
+
+        // Channel 2: App Group UserDefaults + standard fallback
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let suite = UserDefaults(suiteName: groupID),
+               let data = suite.data(forKey: recordKey),
+               let decoded = try? JSONDecoder().decode(SharedPrayerCompletionRecord.self, from: data) {
+                candidates.append(decoded)
+            }
+        }
+        if let standardData = UserDefaults.standard.data(forKey: recordKey),
+           let decoded = try? JSONDecoder().decode(SharedPrayerCompletionRecord.self, from: standardData) {
+            candidates.append(decoded)
+        }
+
+        // Channel 3: NSUbiquitousKeyValueStore.default
+        let kvStore = NSUbiquitousKeyValueStore.default
+        _ = kvStore.synchronize()
+        if let kvData = kvStore.data(forKey: ubiquitousKVStoreKey),
+           let decoded = try? JSONDecoder().decode(SharedPrayerCompletionRecord.self, from: kvData) {
+            candidates.append(decoded)
+        }
+
+        // Channel 4: Shared Keychain
+        if let keychainData = readFromSharedKeychain(),
+           let decoded = try? JSONDecoder().decode(SharedPrayerCompletionRecord.self, from: keychainData) {
+            candidates.append(decoded)
+        }
+
+        if let latest = candidates.max(by: { $0.updatedAt < $1.updatedAt }) {
+            var parsed: [String: Set<String>] = [:]
+            for (k, v) in latest.log {
+                parsed[k] = Set(v)
+            }
+            return parsed
+        }
+
+        // Legacy fallback migration from standard UserDefaults dictionary
+        if let raw = UserDefaults.standard.dictionary(forKey: legacyStandardKey) as? [String: [String]] {
+            var parsed: [String: Set<String>] = [:]
+            for (k, v) in raw {
+                parsed[k] = Set(v)
+            }
+            return parsed
+        }
+
+        return [:]
+    }
+
+    static func saveLog(_ log: [String: Set<String>], reloadWidgets: Bool = true) {
+        var serializable: [String: [String]] = [:]
+        for (k, v) in log {
+            serializable[k] = Array(v)
+        }
+        let record = SharedPrayerCompletionRecord(log: serializable, updatedAt: Date())
+        guard let encoded = try? JSONEncoder().encode(record) else { return }
+
+        // Channel 1: App Group Shared Container JSON File
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
+                let fileURL = containerURL.appendingPathComponent(sharedContainerFileName)
+                try? encoded.write(to: fileURL, options: [.atomic])
+            }
+        }
+
+        // Channel 2: App Group UserDefaults + standard fallback
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let suite = UserDefaults(suiteName: groupID) {
+                suite.set(encoded, forKey: recordKey)
+                suite.synchronize()
+            }
+        }
+        UserDefaults.standard.set(encoded, forKey: recordKey)
+        UserDefaults.standard.set(serializable, forKey: legacyStandardKey)
+        UserDefaults.standard.synchronize()
+
+        // Channel 3: NSUbiquitousKeyValueStore.default
+        let kvStore = NSUbiquitousKeyValueStore.default
+        kvStore.set(encoded, forKey: ubiquitousKVStoreKey)
+        _ = kvStore.synchronize()
+
+        // Channel 4: Shared Keychain
+        writeToSharedKeychain(encoded)
+
+        if reloadWidgets {
+            #if canImport(WidgetKit)
+            WidgetCenter.shared.reloadTimelines(ofKind: "PrayerCheckInSmallWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: "PrayerCheckInMediumWidget")
+            WidgetCenter.shared.reloadAllTimelines()
+            #endif
+        }
+    }
+
+    static func completedSlots(for date: Date) -> Set<String> {
+        let key = dateKey(for: date)
+        return loadLog()[key] ?? []
+    }
+
+    @discardableResult
+    static func toggle(slotRawValue: String, for date: Date = Date(), reloadWidgets: Bool = true) -> Bool {
+        let key = dateKey(for: date)
+        var log = loadLog()
+        var set = log[key] ?? []
+        let nowCompleted: Bool
+        if set.contains(slotRawValue) {
+            set.remove(slotRawValue)
+            nowCompleted = false
+        } else {
+            set.insert(slotRawValue)
+            nowCompleted = true
+        }
+        log[key] = set
+        saveLog(log, reloadWidgets: reloadWidgets)
+        return nowCompleted
+    }
+
+    private static func writeToSharedKeychain(_ data: Data) {
+        let baseQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount
+        ]
+        let attributesToUpdate: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+        ]
+        let status = SecItemUpdate(baseQuery as CFDictionary, attributesToUpdate as CFDictionary)
+        if status == errSecItemNotFound {
+            var addQuery = baseQuery
+            addQuery[kSecValueData as String] = data
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            _ = SecItemAdd(addQuery as CFDictionary, nil)
+        }
+    }
+
+    private static func readFromSharedKeychain() -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else {
+            return nil
+        }
+        return data
+    }
+}
+
 /// Prayer slots used by the WidgetKit extension (standalone from main-app managers).
 enum WidgetPrayerSlot: String, CaseIterable, Identifiable {
     case fajr = "Fajr"
@@ -491,6 +675,18 @@ enum SharedPrayerCalculator {
         formatter.dateFormat = "h:mm"
         return formatter
     }()
+
+    private static let dayKeyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = gregorianCalendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    static func dayKeyString(for date: Date) -> String {
+        dayKeyFormatter.string(from: date)
+    }
 
     static func hijriAdjustedDate(for date: Date, dayOffset: Int) -> Date {
         guard dayOffset != 0 else { return date }

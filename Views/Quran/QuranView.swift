@@ -24,6 +24,9 @@ struct QuranView: View {
     @State private var searchText: String = ""
     @State private var readerRoute: QuranReaderRoute?
     @State private var isShowingNowPlayingSheet: Bool = false
+    @State private var isShowingDailyWirdSheet: Bool = false
+
+    private let warmGold = Color(red: 0.831, green: 0.686, blue: 0.216) // #D4AF37
 
     private var filteredSurahs: [QuranSurah] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -71,25 +74,56 @@ struct QuranView: View {
 
                             Spacer()
 
-                            Button {
-                                isShowingNowPlayingSheet = true
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: audioManager.isPlaying ? "waveform" : "headphones")
-                                        .font(.caption.weight(.bold))
-                                    Text("Listen")
-                                        .font(.caption.weight(.bold))
+                            HStack(spacing: 8) {
+                                // Option A: Compact Interactive Daily Wird Capsule ([pages]/[goal] p • [streak]d)
+                                Button {
+                                    isShowingDailyWirdSheet = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        ZStack {
+                                            Circle()
+                                                .stroke(warmGold.opacity(0.25), lineWidth: 2)
+                                                .frame(width: 15, height: 15)
+
+                                            Circle()
+                                                .trim(from: 0, to: quranManager.dailyWirdFraction)
+                                                .stroke(warmGold, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                                                .frame(width: 15, height: 15)
+                                                .rotationEffect(.degrees(-90))
+                                        }
+
+                                        Text("\(quranManager.pagesReadToday)/\(quranManager.dailyPageGoal) p • \(quranManager.readingStreakDays)d")
+                                            .font(.caption.weight(.bold).monospacedDigit())
+                                            .foregroundStyle(primaryText)
+                                            .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7.5)
+                                    .background(card, in: Capsule())
+                                    .overlay(Capsule().stroke(warmGold.opacity(0.35), lineWidth: 1))
                                 }
-                                .foregroundStyle(audioManager.isPlaying ? .black : primaryText)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(
-                                    audioManager.isPlaying ? accent : card,
-                                    in: Capsule()
-                                )
-                                .overlay(Capsule().stroke(border, lineWidth: 1))
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    isShowingNowPlayingSheet = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: audioManager.isPlaying ? "waveform" : "headphones")
+                                            .font(.caption.weight(.bold))
+                                        Text("Listen")
+                                            .font(.caption.weight(.bold))
+                                    }
+                                    .foregroundStyle(audioManager.isPlaying ? .black : primaryText)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        audioManager.isPlaying ? accent : card,
+                                        in: Capsule()
+                                    )
+                                    .overlay(Capsule().stroke(border, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
@@ -232,6 +266,11 @@ struct QuranView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $isShowingDailyWirdSheet) {
+            DailyWirdSheet()
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+        }
         .onChange(of: quranManager.isLoaded) { _, loaded in
             if loaded {
                 audioManager.registerSurahs(quranManager.surahs)
@@ -257,81 +296,111 @@ struct QuranView: View {
         let last = quranManager.lastRead
         let lastSurah = quranManager.surah(number: last.surahNumber)
         let lastAyah = quranManager.ayah(surahNumber: last.surahNumber, ayahNumber: last.ayahNumber)
+        let khatmahJuz = quranManager.khatmahJuzCompleted
+        let khatmahPercent = quranManager.khatmahPercent
+        let khatmahFraction = quranManager.khatmahFraction
 
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
-                    Image(systemName: "book.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(accent)
-                    Text("LAST READ")
-                        .font(.system(size: 10, weight: .heavy))
-                        .tracking(1.0)
-                        .foregroundStyle(accent)
+        return VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "book.fill")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(accent)
+                        Text("LAST READ")
+                            .font(.system(size: 10, weight: .heavy))
+                            .tracking(1.0)
+                            .foregroundStyle(accent)
+                    }
+
+                    Text(lastSurah?.englishName ?? "Al-Faatiha")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(primaryText)
+
+                    Text("Ayah \(last.ayahNumber) • Juz \(lastAyah?.juz ?? 1) • Page \(lastAyah?.page ?? 1)")
+                        .font(.caption)
+                        .foregroundStyle(secondaryText)
+
+                    Text("\(khatmahJuz) / 30 Juz • \(khatmahPercent)% Khatmah")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(warmGold)
+                        .padding(.top, 1)
                 }
 
-                Text(lastSurah?.englishName ?? "Al-Faatiha")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(primaryText)
+                Spacer()
 
-                Text("Ayah \(last.ayahNumber) • Juz \(lastAyah?.juz ?? 1) • Page \(lastAyah?.page ?? 1)")
-                    .font(.caption)
-                    .foregroundStyle(secondaryText)
-            }
+                HStack(spacing: 8) {
+                    Button {
+                        let isPlayingLast = audioManager.currentSurahNumber == last.surahNumber && audioManager.isPlaying
+                        if isPlayingLast {
+                            audioManager.pause()
+                        } else {
+                            let startAyah = (audioManager.currentSurahNumber == last.surahNumber && audioManager.currentTime > 0)
+                                ? (audioManager.currentPlayingAyah ?? last.ayahNumber)
+                                : last.ayahNumber
+                            audioManager.play(
+                                surahNumber: last.surahNumber,
+                                startAyah: startAyah,
+                                englishName: lastSurah?.englishName,
+                                arabicName: lastSurah?.arabicName
+                            )
+                            readerRoute = QuranReaderRoute(
+                                surahNumber: last.surahNumber,
+                                startAyah: startAyah,
+                                scrollFraction: 0
+                            )
+                        }
+                    } label: {
+                        Image(systemName: (audioManager.currentSurahNumber == last.surahNumber && audioManager.isPlaying) ? "pause.fill" : "play.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(primaryText)
+                            .frame(width: 38, height: 38)
+                            .background(primaryText.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
 
-            Spacer()
-
-            HStack(spacing: 8) {
-                Button {
-                    let isPlayingLast = audioManager.currentSurahNumber == last.surahNumber && audioManager.isPlaying
-                    if isPlayingLast {
-                        audioManager.pause()
-                    } else {
-                        let startAyah = (audioManager.currentSurahNumber == last.surahNumber && audioManager.currentTime > 0)
+                    Button {
+                        let resumeAyah = (audioManager.currentSurahNumber == last.surahNumber && (audioManager.isPlaying || audioManager.currentTime > 0))
                             ? (audioManager.currentPlayingAyah ?? last.ayahNumber)
                             : last.ayahNumber
-                        audioManager.play(
-                            surahNumber: last.surahNumber,
-                            startAyah: startAyah,
-                            englishName: lastSurah?.englishName,
-                            arabicName: lastSurah?.arabicName
-                        )
                         readerRoute = QuranReaderRoute(
                             surahNumber: last.surahNumber,
-                            startAyah: startAyah,
-                            scrollFraction: 0
+                            startAyah: resumeAyah,
+                            scrollFraction: last.scrollFraction
                         )
+                    } label: {
+                        Text("Resume")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .background(accent, in: Capsule())
                     }
-                } label: {
-                    Image(systemName: (audioManager.currentSurahNumber == last.surahNumber && audioManager.isPlaying) ? "pause.fill" : "play.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(primaryText)
-                        .frame(width: 38, height: 38)
-                        .background(primaryText.opacity(0.08), in: Circle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-
-                Button {
-                    let resumeAyah = (audioManager.currentSurahNumber == last.surahNumber && (audioManager.isPlaying || audioManager.currentTime > 0))
-                        ? (audioManager.currentPlayingAyah ?? last.ayahNumber)
-                        : last.ayahNumber
-                    readerRoute = QuranReaderRoute(
-                        surahNumber: last.surahNumber,
-                        startAyah: resumeAyah,
-                        scrollFraction: last.scrollFraction
-                    )
-                } label: {
-                    Text("Resume")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
-                        .background(accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 15)
+            .padding(.bottom, 12)
+
+            // Thin 3pt warm-gold Khatmah progress bar along the bottom edge
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle()
+                        .fill(primaryText.opacity(0.08))
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [warmGold.opacity(0.85), warmGold],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: geo.size.width * khatmahFraction)
+                }
+            }
+            .frame(height: 3)
         }
-        .padding(16)
         .background(
             ZStack {
                 card

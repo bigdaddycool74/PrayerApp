@@ -1,6 +1,9 @@
 import Foundation
 import Combine
 import Adhan
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Represents each daily obligatory prayer plus Sunrise.
 enum PrayerSlot: String, CaseIterable, Identifiable {
@@ -235,6 +238,7 @@ final class PrayerManager: ObservableObject {
     private let storageKey = "prayer_completion_log_v1"
     private var coordinates = Coordinates(latitude: 45.5017, longitude: -73.5673)
     private var timerCancellable: AnyCancellable?
+    private var foregroundCancellable: AnyCancellable?
     let gregorianCalendar: Calendar = {
         var cal = Calendar(identifier: .gregorian)
         cal.firstWeekday = 2 // Monday first (M T W T F S S)
@@ -299,6 +303,7 @@ final class PrayerManager: ObservableObject {
         loadCompletionLog()
         recalculateAll()
         startLiveCountdownTimer()
+        observeForegroundSync()
     }
 
     // MARK: - Public Methods
@@ -441,23 +446,31 @@ final class PrayerManager: ObservableObject {
         }
     }
 
+    func reloadCompletionLogFromSharedStore() {
+        let fresh = SharedPrayerCompletionStore.loadLog()
+        if fresh != completedLog {
+            completedLog = fresh
+        }
+    }
+
     private func loadCompletionLog() {
-        guard let raw = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: [String]] else {
-            return
-        }
-        var parsed: [String: Set<String>] = [:]
-        for (k, v) in raw {
-            parsed[k] = Set(v)
-        }
-        completedLog = parsed
+        completedLog = SharedPrayerCompletionStore.loadLog()
     }
 
     private func saveCompletionLog() {
-        var serializable: [String: [String]] = [:]
-        for (k, v) in completedLog {
-            serializable[k] = Array(v)
-        }
-        UserDefaults.standard.set(serializable, forKey: storageKey)
+        SharedPrayerCompletionStore.saveLog(completedLog, reloadWidgets: true)
+    }
+
+    private func observeForegroundSync() {
+        #if canImport(UIKit)
+        foregroundCancellable = NotificationCenter.default
+            .publisher(for: UIApplication.willEnterForegroundNotification)
+            .merge(with: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.reloadCompletionLogFromSharedStore()
+            }
+        #endif
     }
 
     // MARK: - Calculation Core

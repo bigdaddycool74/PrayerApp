@@ -127,6 +127,72 @@ final class QuranManager: ObservableObject {
 
     @Published private(set) var lastRead: QuranLastRead = .initial
     @Published private(set) var bookmarks: [QuranBookmark] = []
+    @Published private(set) var wirdProgress: QuranWirdProgress = .initial
+
+    /// Daily page goal (1...30, default 4 pages/day).
+    var dailyPageGoal: Int {
+        get { wirdProgress.dailyPageGoal }
+        set {
+            let clamped = max(1, min(30, newValue))
+            guard wirdProgress.dailyPageGoal != clamped else { return }
+            wirdProgress.dailyPageGoal = clamped
+            wirdProgress.updatedAt = Date()
+            persistWirdProgress(wirdProgress)
+        }
+    }
+
+    var pagesReadToday: Int {
+        wirdProgress.pagesReadByDay[Self.wirdDateKey(for: Date())] ?? 0
+    }
+
+    var dailyWirdFraction: Double {
+        min(1.0, Double(pagesReadToday) / Double(max(1, dailyPageGoal)))
+    }
+
+    var readingStreakDays: Int {
+        let cal = Calendar(identifier: .gregorian)
+        let today = cal.startOfDay(for: Date())
+        var streak = 0
+        var cursor = today
+
+        // If the user hasn't read yet today, still display their active streak from yesterday
+        let todayCount = wirdProgress.pagesReadByDay[Self.wirdDateKey(for: today)] ?? 0
+        if todayCount == 0 {
+            guard let yesterday = cal.date(byAdding: .day, value: -1, to: today) else { return 0 }
+            cursor = yesterday
+        }
+
+        while true {
+            let key = Self.wirdDateKey(for: cursor)
+            if (wirdProgress.pagesReadByDay[key] ?? 0) > 0 {
+                streak += 1
+                guard let prev = cal.date(byAdding: .day, value: -1, to: cursor) else { break }
+                cursor = prev
+            } else {
+                break
+            }
+        }
+        return streak
+    }
+
+    static let totalMushafPages: Int = 604
+
+    var khatmahPagesCompleted: Int {
+        min(Self.totalMushafPages, max(0, wirdProgress.khatmahPagesCompleted))
+    }
+
+    var khatmahFraction: Double {
+        Double(khatmahPagesCompleted) / Double(Self.totalMushafPages)
+    }
+
+    var khatmahPercent: Int {
+        Int((khatmahFraction * 100.0).rounded())
+    }
+
+    var khatmahJuzCompleted: Int {
+        guard khatmahPagesCompleted > 0 else { return 0 }
+        return min(30, max(1, Int(ceil(Double(khatmahPagesCompleted) / (Double(Self.totalMushafPages) / 30.0)))))
+    }
 
     /// Whether Tajweed colors should currently be rendered given the active script preset.
     var isTajweedActive: Bool {
@@ -160,6 +226,7 @@ final class QuranManager: ObservableObject {
         static let minutesPerJuz = "quran_minutes_per_juz_v1"
         static let lastRead = "quran_last_read_v1"
         static let bookmarks = "quran_bookmarks_v1"
+        static let wirdProgress = "quran_wird_progress_v1"
     }
 
     // MARK: - Initialization
@@ -373,6 +440,51 @@ final class QuranManager: ObservableObject {
         persistBookmarks()
     }
 
+    // MARK: - Daily Wird & Khatmah Tracking
+
+    private static let wirdDayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    static func wirdDateKey(for date: Date) -> String {
+        wirdDayFormatter.string(from: date)
+    }
+
+    /// Manually logs +1 page read (e.g., from a physical Mushaf) in `DailyWirdSheet`.
+    func logManualPageRead() {
+        let key = Self.wirdDateKey(for: Date())
+        wirdProgress.pagesReadByDay[key, default: 0] += 1
+        wirdProgress.khatmahPagesCompleted = min(Self.totalMushafPages, wirdProgress.khatmahPagesCompleted + 1)
+        wirdProgress.updatedAt = Date()
+        persistWirdProgress(wirdProgress)
+    }
+
+    /// Automatically records a page transition while reading inside `QuranReaderView`.
+    /// Deduplicates pages already counted today so scrolling back and forth doesn't double-count.
+    func recordReaderPageTransition(to pageNumber: Int) {
+        guard (1...Self.totalMushafPages).contains(pageNumber) else { return }
+        let key = Self.wirdDateKey(for: Date())
+        var visited = wirdProgress.visitedPagesByDay[key] ?? []
+        guard !visited.contains(pageNumber) else { return }
+        visited.append(pageNumber)
+        wirdProgress.visitedPagesByDay[key] = visited
+        wirdProgress.pagesReadByDay[key, default: 0] += 1
+        wirdProgress.khatmahPagesCompleted = min(Self.totalMushafPages, wirdProgress.khatmahPagesCompleted + 1)
+        wirdProgress.updatedAt = Date()
+        persistWirdProgress(wirdProgress)
+    }
+
+    /// Resets overall Mushaf Khatmah progress back to 0 / 604 pages while preserving today's Wird goal & streak.
+    func resetKhatmah() {
+        wirdProgress.khatmahPagesCompleted = 0
+        wirdProgress.updatedAt = Date()
+        persistWirdProgress(wirdProgress)
+    }
+
     // MARK: - Local + iCloud KVS Persistence
 
     private let jsonEncoder = JSONEncoder()
@@ -405,6 +517,20 @@ final class QuranManager: ObservableObject {
                   let decoded = try? jsonDecoder.decode([QuranBookmark].self, from: cloudData) {
             self.bookmarks = decoded
         }
+
+        // Daily Wird & Khatmah Progress
+        var wirdCandidates: [QuranWirdProgress] = []
+        if let localData = defaults.data(forKey: Keys.wirdProgress),
+           let decoded = try? jsonDecoder.decode(QuranWirdProgress.self, from: localData) {
+            wirdCandidates.append(decoded)
+        }
+        if let cloudData = kvStore.data(forKey: Keys.wirdProgress),
+           let decoded = try? jsonDecoder.decode(QuranWirdProgress.self, from: cloudData) {
+            wirdCandidates.append(decoded)
+        }
+        if let freshest = wirdCandidates.max(by: { $0.updatedAt < $1.updatedAt }) {
+            self.wirdProgress = freshest
+        }
     }
 
     private func persistLastRead(_ value: QuranLastRead) {
@@ -417,6 +543,12 @@ final class QuranManager: ObservableObject {
         guard let data = try? jsonEncoder.encode(bookmarks) else { return }
         UserDefaults.standard.set(data, forKey: Keys.bookmarks)
         NSUbiquitousKeyValueStore.default.set(data, forKey: Keys.bookmarks)
+    }
+
+    private func persistWirdProgress(_ value: QuranWirdProgress) {
+        guard let data = try? jsonEncoder.encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: Keys.wirdProgress)
+        NSUbiquitousKeyValueStore.default.set(data, forKey: Keys.wirdProgress)
     }
 
     // MARK: - On-Demand Disk-Cached Tafsir Loader (Quran.com API v4 + Offline Sahih)

@@ -1759,6 +1759,7 @@ struct QuranReaderView: View {
 
     // Verse-card auto-scroll timer fallback
     @State private var verseAutoScrollTask: Task<Void, Never>?
+    @State private var lastTrackedReaderPage: Int? = nil
 
     init(surahNumber: Int, startAyah: Int = 1, initialScrollFraction: Double = 0) {
         let clampedSurah = max(1, min(114, surahNumber))
@@ -1892,6 +1893,12 @@ struct QuranReaderView: View {
                                         }
                                         if currentVisibleAyah != newAyah {
                                             currentVisibleAyah = newAyah
+                                        }
+                                        if let page = quranManager.ayah(surahNumber: newSurah, ayahNumber: newAyah)?.page {
+                                            if let prev = lastTrackedReaderPage, prev != page {
+                                                quranManager.recordReaderPageTransition(to: page)
+                                            }
+                                            lastTrackedReaderPage = page
                                         }
                                     },
                                     onAutoScrollTickUI: { frac in
@@ -2553,6 +2560,10 @@ struct QuranReaderView: View {
                         .onAppear {
                             currentVisibleAyah = ayah.number
                             scrollFractionForUI = Double(ayah.number) / Double(max(1, surah.ayahCount))
+                            if let prev = lastTrackedReaderPage, prev != ayah.page {
+                                quranManager.recordReaderPageTransition(to: ayah.page)
+                            }
+                            lastTrackedReaderPage = ayah.page
                         }
                     }
 
