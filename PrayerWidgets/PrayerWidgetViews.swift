@@ -92,38 +92,39 @@ struct PrayerWidgetEntryView: View {
 
 // MARK: - Lock Screen Accessories
 
-/// Next prayer name, time and a live system countdown.
+/// Next prayer name, exact time, and a live native system countdown.
 private struct AccessoryRectangularPrayerView: View {
     let entry: PrayerWidgetEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: entry.nextPrayer.systemIcon)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .widgetAccentable()
                 Text(entry.nextPrayer.displayName)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
                     .widgetAccentable()
                     .lineLimit(1)
-                Spacer(minLength: 2)
+                Spacer(minLength: 4)
                 Text(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime))
                     .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
             HStack(spacing: 4) {
                 Text("in")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                 Text(entry.nextPrayerTime, style: .timer)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 16, weight: .bold, design: .rounded).monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
 
             Text(entry.cityName)
-                .font(.system(size: 10))
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -131,27 +132,50 @@ private struct AccessoryRectangularPrayerView: View {
     }
 }
 
-/// Elapsed progress ring through the current prayer window.
+/// Pillars-style circular Lock Screen widget: subtle progress ring with prayer icon, name, and time.
 private struct AccessoryCircularPrayerView: View {
     let entry: PrayerWidgetEntry
 
-    var body: some View {
+    private var windowProgress: Double {
         let start = min(entry.currentWindowStart, entry.nextPrayerTime.addingTimeInterval(-1))
-        ProgressView(
-            timerInterval: start...entry.nextPrayerTime,
-            countsDown: false,
-            label: { EmptyView() },
-            currentValueLabel: {
-                VStack(spacing: 0) {
-                    Image(systemName: entry.currentPrayer.systemIcon)
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(String(entry.currentPrayer.displayName.prefix(3)).uppercased())
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                }
+        let total = max(1.0, entry.nextPrayerTime.timeIntervalSince(start))
+        let elapsed = max(0.0, entry.date.timeIntervalSince(start))
+        return min(1.0, max(0.0, elapsed / total))
+    }
+
+    var body: some View {
+        ZStack {
+            AccessoryWidgetBackground()
+
+            Circle()
+                .stroke(.primary.opacity(0.22), lineWidth: 3)
+                .padding(1.5)
+
+            Circle()
+                .trim(from: 0, to: windowProgress)
+                .stroke(.primary, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .padding(1.5)
+                .widgetAccentable()
+
+            VStack(spacing: 1) {
+                Image(systemName: entry.nextPrayer.systemIcon)
+                    .font(.system(size: 10, weight: .semibold))
+                    .widgetAccentable()
+
+                Text(entry.nextPrayer.displayName)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+
+                Text(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime, includePeriod: false))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-        )
-        .progressViewStyle(.circular)
-        .widgetAccentable()
+            .padding(.horizontal, 6)
+        }
     }
 }
 

@@ -331,91 +331,144 @@
     </div>
 
     <!-- ==================== TAB 2: QIBLA VIEW ==================== -->
-    <div id="qiblaTabContent" class="hidden flex-1 flex-col justify-between px-6 py-4">
-      <div class="flex items-center justify-between">
-        <div class="app-card flex items-center gap-1.5 px-3.5 py-1.5 rounded-full">
+    <div id="qiblaTabContent" class="hidden flex-1 flex-col justify-between px-4 py-4">
+      <div class="flex items-center justify-center">
+        <div class="app-card flex items-center gap-1.5 px-4 py-1.5 rounded-full">
           <svg class="w-3.5 h-3.5" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
             <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/>
           </svg>
           <span id="qiblaCityLabel" class="text-xs font-semibold">Montreal, QC</span>
         </div>
-        <span id="coordsLabel" class="text-xs font-mono" style="color: var(--app-muted)">45.5017Â°, -73.5673Â°</span>
       </div>
 
       <div class="relative flex items-center justify-center my-auto">
         <div class="absolute -top-3 w-1.5 h-5 rounded-full z-20" style="background: var(--app-accent)"></div>
 
-        <div id="outerHalo" class="w-[276px] h-[276px] rounded-full border-[3px] flex items-center justify-center transition-all duration-300" style="border-color: rgba(212,175,55,0.35)">
-          <div class="app-card w-[260px] h-[260px] rounded-full relative flex items-center justify-center">
+        <div id="outerHalo" class="w-[336px] h-[336px] rounded-full border-[3px] flex items-center justify-center transition-all duration-300" style="border-color: rgba(212,175,55,0.35)">
+          <div class="app-card w-[320px] h-[320px] rounded-full relative flex items-center justify-center">
             <div id="compassRose" class="compass-ring w-full h-full rounded-full relative">
-              <svg id="dialGeometry" class="absolute inset-0 pointer-events-none" viewBox="0 0 260 260"></svg>
-              <span class="absolute top-9 left-1/2 -translate-x-1/2 text-xs font-extrabold text-red-500">N</span>
-              <span class="absolute right-9 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">E</span>
-              <span class="absolute bottom-9 left-1/2 -translate-x-1/2 text-xs font-bold opacity-70">S</span>
-              <span class="absolute left-9 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">W</span>
+              <svg id="dialGeometry" class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 260 260"></svg>
+              <span class="absolute top-11 left-1/2 -translate-x-1/2 text-sm font-extrabold text-red-500">N</span>
+              <span class="absolute right-11 top-1/2 -translate-y-1/2 text-sm font-bold opacity-70">E</span>
+              <span class="absolute bottom-11 left-1/2 -translate-x-1/2 text-sm font-bold opacity-70">S</span>
+              <span class="absolute left-11 top-1/2 -translate-y-1/2 text-sm font-bold opacity-70">W</span>
 
               <div id="qiblaNeedleWrapper" class="absolute inset-0">
                 <div class="flex flex-col items-center">
                   <div id="needleTip" class="w-7 h-7 -mt-1 rounded-full flex items-center justify-center text-black font-bold text-xs" style="background: #D4AF37; box-shadow: 0 0 14px 5px rgba(212,175,55,0.55), 0 0 28px 10px rgba(16,185,129,0.35)">
-                    â–²
+                    &#9650;
                   </div>
-                  <div id="needleShaft" class="w-1 h-20 rounded-full" style="background: linear-gradient(to bottom, var(--app-accent), transparent)"></div>
+                  <div id="needleShaft" class="w-1 h-24 rounded-full" style="background: linear-gradient(to bottom, var(--app-accent), transparent)"></div>
                 </div>
               </div>
             </div>
 
-            <div class="w-16 h-16 rounded-full flex flex-col items-center justify-center z-10 border" style="background: var(--app-bg); border-color: var(--app-accent)">
-              <span class="text-lg">ðŸ•‹</span>
-              <span class="text-xs font-bold opacity-60 mt-0.5">Qibla</span>
+            <div class="w-[74px] h-[74px] rounded-full flex flex-col items-center justify-center z-10 border" style="background: var(--app-bg); border-color: var(--app-accent)">
+              <span class="text-xl">&#x1F54B;</span>
+              <span class="text-[10px] font-bold tracking-widest opacity-60 mt-0.5">KAABA</span>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="app-card rounded-[24px] p-4 text-center space-y-2">
-        <div class="flex items-baseline justify-center gap-2">
-          <span id="bearingText" class="text-3xl font-bold tracking-tight">58Â° NE</span>
-          <span class="text-xs font-medium" style="color: var(--app-muted)">Qibla Bearing</span>
-        </div>
-
-        <div id="alignmentBadge" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold" style="background: rgba(var(--app-accent-rgb), 0.16); color: var(--app-accent)">
-          <span id="badgeDot" class="w-2 h-2 rounded-full" style="background: var(--app-accent)"></span>
-          <span id="alignmentStatusText">Aligned with the Kaaba in Mecca</span>
-        </div>
+      <!-- Pillars-Style Clean Dynamic Guidance -->
+      <div id="qiblaGuidanceWrap" class="text-center py-2 min-h-[48px] flex items-center justify-center">
+        <span id="qiblaGuidanceText" class="text-2xl font-bold tracking-tight">You're facing <span style="color:#D4AF37">Makkah</span></span>
       </div>
 
-      <div class="app-card rounded-[16px] px-4 py-3 space-y-2">
+      <div class="app-card rounded-[16px] px-4 py-2.5 space-y-1.5">
         <div class="flex items-center justify-between text-xs">
           <span class="font-medium" style="color: var(--app-muted)">Rotate Compass Heading</span>
-          <span id="headingValueLabel" class="font-mono font-semibold" style="color: var(--app-accent)">58Â°</span>
+          <span id="headingValueLabel" class="font-mono font-semibold" style="color: var(--app-accent)">58&deg;</span>
         </div>
         <input id="headingSlider" type="range" min="0" max="360" value="58" class="w-full cursor-pointer" style="accent-color: var(--app-accent)" />
         <button id="snapQiblaBtn" class="w-full text-xs font-bold py-1.5 rounded-full border transition active:scale-95" style="border-color: var(--app-border); color: var(--app-accent)">Snap to Qibla (0&deg; offset)</button>
       </div>
     </div>
 
-    <!-- ==================== TAB: QURAN READER ==================== -->
-    <div id="quranTabContent" class="hidden flex-1 flex-col overflow-hidden">
-      <div class="flex items-center justify-between px-3 py-2" style="background:#1E1F22; border-bottom:1px solid rgba(255,255,255,0.08)">
-        <span class="text-lg opacity-80 px-1">&#8249;</span>
-        <span class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-white/10" style="background:rgba(255,255,255,0.06)">&#1575;&#1604;&#1580;&#1586;&#1569; &#1575;&#1604;&#1571;&#1608;&#1604;</span>
-        <div class="flex items-center gap-2">
-          <button id="readerThemeBtn" class="w-8 h-8 rounded-full border border-white/10 flex items-center justify-center text-sm" style="background:rgba(255,255,255,0.06)" title="Toggle OLED Black / Night Parchment">&#127769;</button>
-          <span class="text-sm font-semibold px-3 py-1.5 rounded-lg border border-white/10" style="background:rgba(255,255,255,0.06)">&#1587;&#1615;&#1608;&#1585;&#1614;&#1577;&#1615; &#1575;&#1604;&#1576;&#1614;&#1602;&#1614;&#1585;&#1614;&#1577;&#1616;</span>
+    <!-- ==================== TAB: QURAN VIEW (SURAH LIST + CONTEXT MENU + READER) ==================== -->
+    <div id="quranTabContent" class="hidden flex-1 flex-col overflow-hidden relative">
+      <!-- Surah List View -->
+      <div id="quranListPage" class="flex-1 flex flex-col overflow-hidden px-5 pt-2 pb-2">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h1 class="text-3xl font-bold tracking-tight">Quran</h1>
+            <p class="text-xs" style="color: var(--app-muted)">Mushaf Tajweed &bull; Al-Afasy</p>
+          </div>
+          <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full app-card" style="color: var(--app-muted)">Right-click / Hold Surah</span>
+        </div>
+
+        <!-- Last Read Resume Card -->
+        <div id="quranLastReadCard" class="app-card rounded-[20px] p-3.5 mb-3 flex items-center justify-between" style="background: radial-gradient(circle at top right, rgba(var(--app-accent-rgb), 0.16), transparent 65%), var(--app-card)">
+          <div>
+            <div class="text-[10px] font-extrabold tracking-widest uppercase" style="color: var(--app-accent)">LAST READ</div>
+            <div id="quranLastReadTitle" class="text-base font-bold mt-0.5">Al-Faatiha</div>
+            <div id="quranLastReadMeta" class="text-xs" style="color: var(--app-muted)">Ayah 1 &bull; Juz 1 &bull; Page 1</div>
+          </div>
+          <button id="quranResumeBtn" class="px-4 py-2 rounded-full text-xs font-bold text-black active:scale-95 transition" style="background: var(--app-accent)">Resume</button>
+        </div>
+
+        <!-- Surah Rows -->
+        <div id="simSurahList" class="flex-1 overflow-y-auto space-y-2 pb-16"></div>
+
+        <!-- Floating Mini-Player Bar -->
+        <div id="quranMiniPlayer" class="hidden absolute bottom-3 left-4 right-4 z-20 app-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between shadow-2xl" style="border-color: rgba(var(--app-accent-rgb), 0.4)">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full flex items-center justify-center text-black text-xs font-bold" style="background: var(--app-accent)">&#9835;</div>
+            <div class="min-w-0">
+              <div id="miniPlayerSurah" class="text-xs font-bold truncate">Al-Faatiha</div>
+              <div class="text-[11px]" style="color: var(--app-muted)">Mishary Al-Afasy &bull; Ayah 1</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="miniPlayerToggleBtn" class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" style="background: var(--app-border)">&#9646;&#9646;</button>
+            <button id="miniPlayerCloseBtn" class="text-xs opacity-60 hover:opacity-100 px-1">&#10005;</button>
+          </div>
         </div>
       </div>
 
-      <div id="readerSurface" class="reader-night-oled flex-1 overflow-hidden px-4 pt-4 transition-colors duration-300">
-        <!-- Ornamental Surah cartouche -->
-        <svg viewBox="0 0 349 96" class="w-full" style="height:96px">
-          <path d="M2 48 L34 4 L315 4 L347 48 L315 92 L34 92 Z" fill="rgba(212,175,55,0.05)" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1.3"/>
-          <path d="M9 48 L38 10 L311 10 L340 48 L311 86 L38 86 Z" fill="none" stroke="#D4AF37" stroke-opacity="0.25" stroke-width="0.7"/>
-          <g id="cartoucheStars" fill="rgba(212,175,55,0.14)" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="0.9"></g>
-          <text x="174.5" y="49" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-size="38" font-weight="700" font-family="Amiri, 'Traditional Arabic', 'Noto Naskh Arabic', serif" stroke="#FFFFFF" stroke-width="0.6">&#1587;&#1615;&#1608;&#1585;&#1614;&#1577;&#1615; &#1575;&#1604;&#1576;&#1614;&#1602;&#1614;&#1585;&#1614;&#1577;&#1616;</text>
-        </svg>
-        <div class="quran-ar text-center" style="text-align:center; color:#10B981; font-size:24px; line-height:1.8">&#1576;&#1616;&#1587;&#1618;&#1605;&#1616; &#1575;&#1604;&#1604;&#1617;&#1614;&#1607;&#1616; &#1575;&#1604;&#1585;&#1617;&#1614;&#1581;&#1618;&#1605;&#1614;&#1606;&#1616; &#1575;&#1604;&#1585;&#1617;&#1614;&#1581;&#1616;&#1610;&#1605;&#1616;</div>
-        <div id="verseList" class="space-y-1 mt-1"></div>
-        <div class="text-center text-xs mt-2 text-white/40">Tap a verse to simulate audio playback &bull; gold spotlight follows the reciter</div>
+      <!-- Surah Context Menu Overlay -->
+      <div id="surahContextMenuOverlay" class="hidden absolute inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-center justify-center p-6">
+        <div class="w-full max-w-[260px] rounded-2xl overflow-hidden shadow-2xl border border-white/15 bg-[#1C212B]/95 text-white">
+          <div id="ctxSurahHeader" class="px-4 py-2.5 text-xs font-bold border-b border-white/10 text-white/70">Surah Al-Faatiha</div>
+          <button id="ctxPlayBtn" class="w-full px-4 py-3 text-left text-sm font-medium hover:bg-white/10 flex items-center justify-between border-b border-white/10 transition">
+            <span>Play Surah</span>
+            <span class="opacity-80">&#9654;</span>
+          </button>
+          <button id="ctxBookmarkBtn" class="w-full px-4 py-3 text-left text-sm font-medium hover:bg-white/10 flex items-center justify-between border-b border-white/10 transition">
+            <span id="ctxBookmarkLabel">Bookmark Surah</span>
+            <span id="ctxBookmarkIcon" class="opacity-80">&#128278;</span>
+          </button>
+          <button id="ctxLastReadBtn" class="w-full px-4 py-3 text-left text-sm font-medium hover:bg-white/10 flex items-center justify-between transition">
+            <span>Mark as Last Read</span>
+            <span class="opacity-80">&#128214;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quran Reader Subpage -->
+      <div id="quranReaderPage" class="hidden flex-1 flex-col overflow-hidden">
+        <div class="flex items-center justify-between px-3 py-2" style="background:#1E1F22; border-bottom:1px solid rgba(255,255,255,0.08)">
+          <button id="readerBackBtn" class="text-lg opacity-80 hover:opacity-100 px-2">&#8249;</button>
+          <span class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-white/10" style="background:rgba(255,255,255,0.06)">&#1575;&#1604;&#1580;&#1586;&#1569; &#1575;&#1604;&#1571;&#1608;&#1604;</span>
+          <div class="flex items-center gap-2">
+            <button id="readerThemeBtn" class="w-8 h-8 rounded-full border border-white/10 flex items-center justify-center text-sm" style="background:rgba(255,255,255,0.06)" title="Toggle OLED Black / Night Parchment">&#127769;</button>
+            <span class="text-sm font-semibold px-3 py-1.5 rounded-lg border border-white/10" style="background:rgba(255,255,255,0.06)">&#1587;&#1615;&#1608;&#1585;&#1614;&#1577;&#1615; &#1575;&#1604;&#1576;&#1614;&#1602;&#1614;&#1585;&#1614;&#1577;&#1616;</span>
+          </div>
+        </div>
+
+        <div id="readerSurface" class="reader-night-oled flex-1 overflow-hidden px-4 pt-4 transition-colors duration-300">
+          <!-- Ornamental Surah cartouche -->
+          <svg viewBox="0 0 349 96" class="w-full" style="height:96px">
+            <path d="M2 48 L34 4 L315 4 L347 48 L315 92 L34 92 Z" fill="rgba(212,175,55,0.05)" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1.3"/>
+            <path d="M9 48 L38 10 L311 10 L340 48 L311 86 L38 86 Z" fill="none" stroke="#D4AF37" stroke-opacity="0.25" stroke-width="0.7"/>
+            <g id="cartoucheStars" fill="rgba(212,175,55,0.14)" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="0.9"></g>
+            <text x="174.5" y="49" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-size="38" font-weight="700" font-family="Amiri, 'Traditional Arabic', 'Noto Naskh Arabic', serif" stroke="#FFFFFF" stroke-width="0.6">&#1587;&#1615;&#1608;&#1585;&#1614;&#1577;&#1615; &#1575;&#1604;&#1576;&#1614;&#1602;&#1614;&#1585;&#1614;&#1577;&#1616;</text>
+          </svg>
+          <div class="quran-ar text-center" style="text-align:center; color:#10B981; font-size:24px; line-height:1.8">&#1576;&#1616;&#1587;&#1618;&#1605;&#1616; &#1575;&#1604;&#1604;&#1617;&#1614;&#1607;&#1616; &#1575;&#1604;&#1585;&#1617;&#1614;&#1581;&#1618;&#1605;&#1614;&#1606;&#1616; &#1575;&#1604;&#1585;&#1617;&#1614;&#1581;&#1616;&#1610;&#1605;&#1616;</div>
+          <div id="verseList" class="space-y-1 mt-1"></div>
+          <div class="text-center text-xs mt-2 text-white/40">Tap a verse to simulate audio playback &bull; gold spotlight follows the reciter</div>
+        </div>
       </div>
     </div>
 
@@ -1291,9 +1344,13 @@
         nextTime = computeScheduleForDate(tomorrow, currentLat, currentLon, currentMethod)[0].time;
       }
 
-      const diffMs = Math.max(0, nextTime - now);
-      const hrs = Math.floor(diffMs / 3600000);
-      const mins = Math.floor((diffMs % 3600000) / 60000);
+      const diffSec = Math.max(0, Math.floor((nextTime - now) / 1000));
+      const hrs = Math.floor(diffSec / 3600);
+      const mins = Math.floor((diffSec % 3600) / 60);
+      const secs = diffSec % 60;
+      const countdownStr = hrs >= 1
+        ? `${hrs}h ${mins}m`
+        : `${mins}m ${String(secs).padStart(2, '0')}s`;
 
       const prevBoundary = todaySchedule[activeIndex].time > now
         ? new Date(todaySchedule[activeIndex].time.getTime() - 86400000)
@@ -1302,8 +1359,11 @@
       const shownIdx = applySkyPhase(activeIndex, windowProgress);
       document.getElementById('heroPrayerTitle').textContent = skyPhaseOverride === 'auto' ? activePrayer.name : todaySchedule[shownIdx].name;
       document.getElementById('nextPrayerName').textContent = nextPrayer.name;
-      document.getElementById('nextCountdownText').textContent = `${hrs}h ${String(mins).padStart(2, '0')}m`;
+      const cdEl = document.getElementById('nextCountdownText');
+      cdEl.textContent = countdownStr;
+      cdEl.style.fontVariantNumeric = 'tabular-nums';
       document.getElementById('nextPrayerTimestamp').textContent = formatShortTime(nextTime);
+      window.__simNextPrayerTime = nextTime;
 
       const schedule = computeScheduleForDate(targetDate, currentLat, currentLon, currentMethod);
       const listEl = document.getElementById('scheduleList');
@@ -1387,40 +1447,33 @@
 
       // Qibla Compass
       const qibla = calculateGreatCircleQibla(currentLat, currentLon);
-      const roundedQibla = Math.round(qibla);
-      const cardinal = cardinalForDegrees(qibla);
 
-      document.getElementById('coordsLabel').textContent = `${currentLat.toFixed(4)}Â°, ${currentLon.toFixed(4)}Â°`;
-      document.getElementById('bearingText').textContent = `${roundedQibla}Â° ${cardinal}`;
-      document.getElementById('headingValueLabel').textContent = `${Math.round(currentHeading)}Â°`;
+      document.getElementById('headingValueLabel').textContent = `${Math.round(currentHeading)}\u00B0`;
       document.getElementById('qiblaNeedleWrapper').style.transform = `rotate(${qibla}deg)`;
       document.getElementById('compassRose').style.transform = `rotate(${-currentHeading}deg)`;
 
-      const delta = Math.abs(((qibla - currentHeading + 540) % 360) - 180);
-      const aligned = delta <= 2;
+      const signedDelta = ((qibla - currentHeading + 540) % 360) - 180;
+      const aligned = Math.abs(signedDelta) <= 2;
       if (aligned && !lastAligned) fireHapticPulse();
       lastAligned = aligned;
       const outerHalo = document.getElementById('outerHalo');
-      const statusText = document.getElementById('alignmentStatusText');
-      const badge = document.getElementById('alignmentBadge');
-      const badgeDot = document.getElementById('badgeDot');
+      const guidanceText = document.getElementById('qiblaGuidanceText');
       renderDialGeometry(aligned);
 
       if (aligned) {
         outerHalo.classList.add('halo-lock');
         outerHalo.style.borderColor = '#10B981';
         outerHalo.style.boxShadow = '0 0 0 2px rgba(212,175,55,0.8), 0 0 30px rgba(16,185,129,0.6), 0 0 56px rgba(212,175,55,0.4)';
-        statusText.textContent = "Aligned with Qibla";
-        badge.style.background = 'rgba(16,185,129,0.20)'; badge.style.color = '#10B981';
-        badgeDot.style.background = '#10B981';
+        guidanceText.innerHTML = `<span style="color:#10B981;margin-right:6px">&#10004;</span>You're facing <span style="color:#D4AF37">Makkah</span>`;
       } else {
         outerHalo.classList.remove('halo-lock');
         outerHalo.style.borderColor = "rgba(212,175,55,0.35)";
         outerHalo.style.boxShadow = "none";
-        badge.style.background = ''; badge.style.color = '';
-        badge.style.background = `rgba(${accentRgb}, 0.16)`; badge.style.color = accentHex;
-        badgeDot.style.background = '#D4AF37';
-        statusText.textContent = `Rotate toward ${roundedQibla}Â° ${cardinal} (Heading: ${Math.round(currentHeading)}Â°)`;
+        if (signedDelta > 0) {
+          guidanceText.innerHTML = `Turn to your right <span style="color:#D4AF37;margin-left:6px">&#8635;</span>`;
+        } else {
+          guidanceText.innerHTML = `<span style="color:#D4AF37;margin-right:6px">&#8634;</span> Turn to your left`;
+        }
       }
 
       checkSingleScreenFit();
@@ -1923,8 +1976,162 @@
     document.getElementById('bottomTabQibla').addEventListener('click', () => switchTab('qibla'));
     document.getElementById('bottomTabQuran').addEventListener('click', () => switchTab('quran'));
 
-    // ---- Quran reader mock: cartouche medallions, gold active-verse spotlight, Night Parchment toggle ----
-    (function initReader() {
+    // ---- Quran Surah List + Right-Click / Long-Press Context Menu + Reader ----
+    (function initQuranSim() {
+      const SIM_SURAHS = [
+        { number: 1, english: 'Al-Faatiha', arabic: '\u0627\u0644\u0641\u0627\u062A\u062D\u0629', type: 'Meccan', ayahs: 7, juz: 1, page: 1 },
+        { number: 2, english: 'Al-Baqara', arabic: '\u0627\u0644\u0628\u0642\u0631\u0629', type: 'Medinan', ayahs: 286, juz: 1, page: 2 },
+        { number: 3, english: 'Aal-i-Imraan', arabic: '\u0622\u0644 \u0639\u0645\u0631\u0627\u0646', type: 'Medinan', ayahs: 200, juz: 3, page: 50 },
+        { number: 18, english: 'Al-Kahf', arabic: '\u0627\u0644\u0643\u0647\u0641', type: 'Meccan', ayahs: 110, juz: 15, page: 293 },
+        { number: 36, english: 'Yaseen', arabic: '\u064A\u0633', type: 'Meccan', ayahs: 83, juz: 22, page: 440 },
+        { number: 55, english: 'Ar-Rahmaan', arabic: '\u0627\u0644\u0631\u062D\u0645\u0646', type: 'Medinan', ayahs: 78, juz: 27, page: 531 },
+        { number: 67, english: 'Al-Mulk', arabic: '\u0627\u0644\u0645\u0644\u0643', type: 'Meccan', ayahs: 30, juz: 29, page: 562 },
+        { number: 112, english: 'Al-Ikhlaas', arabic: '\u0627\u0644\u0625\u062E\u0644\u0627\u0635', type: 'Meccan', ayahs: 4, juz: 30, page: 604 }
+      ];
+
+      let lastReadSurah = SIM_SURAHS[0];
+      let playingSurah = null;
+      let isPlaying = false;
+      const bookmarkedSurahs = new Set();
+      let ctxTargetSurah = null;
+
+      const listPage = document.getElementById('quranListPage');
+      const readerPage = document.getElementById('quranReaderPage');
+      const listEl = document.getElementById('simSurahList');
+      const ctxOverlay = document.getElementById('surahContextMenuOverlay');
+      const miniBar = document.getElementById('quranMiniPlayer');
+
+      function openReader() {
+        listPage.classList.add('hidden');
+        readerPage.classList.remove('hidden');
+        readerPage.classList.add('flex');
+      }
+
+      function closeReader() {
+        readerPage.classList.add('hidden');
+        readerPage.classList.remove('flex');
+        listPage.classList.remove('hidden');
+      }
+
+      function openContextMenu(surah) {
+        ctxTargetSurah = surah;
+        document.getElementById('ctxSurahHeader').textContent = `${surah.number}. ${surah.english} (${surah.arabic})`;
+        const isBm = bookmarkedSurahs.has(surah.number);
+        document.getElementById('ctxBookmarkLabel').textContent = isBm ? 'Remove Bookmark' : 'Bookmark Surah';
+        ctxOverlay.classList.remove('hidden');
+      }
+
+      function closeContextMenu() {
+        ctxOverlay.classList.add('hidden');
+        ctxTargetSurah = null;
+      }
+
+      function renderSurahList() {
+        document.getElementById('quranLastReadTitle').textContent = lastReadSurah.english;
+        document.getElementById('quranLastReadMeta').textContent = `Ayah 1 \u2022 Juz ${lastReadSurah.juz} \u2022 Page ${lastReadSurah.page}`;
+
+        if (playingSurah) {
+          miniBar.classList.remove('hidden');
+          document.getElementById('miniPlayerSurah').textContent = playingSurah.english;
+          document.getElementById('miniPlayerToggleBtn').innerHTML = isPlaying ? '&#9646;&#9646;' : '&#9654;';
+        } else {
+          miniBar.classList.add('hidden');
+        }
+
+        listEl.innerHTML = '';
+        SIM_SURAHS.forEach(s => {
+          const isPlay = playingSurah && playingSurah.number === s.number && isPlaying;
+          const isBm = bookmarkedSurahs.has(s.number);
+          const row = document.createElement('div');
+          row.className = 'app-card rounded-[16px] px-3.5 py-2.5 flex items-center justify-between cursor-pointer transition active:scale-[0.99]';
+          if (isPlay) row.style.borderColor = 'rgba(var(--app-accent-rgb), 0.55)';
+          row.innerHTML = `
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold font-mono" style="background: rgba(var(--app-accent-rgb), 0.14); color: var(--app-accent)">${s.number}</div>
+              <div>
+                <div class="text-sm font-semibold flex items-center gap-1.5">
+                  <span>${s.english}</span>
+                  ${isBm ? '<span class="text-[10px]" style="color: var(--app-accent)" title="Bookmarked">&#128278;</span>' : ''}
+                </div>
+                <div class="text-[11px]" style="color: var(--app-muted)">${s.type} &bull; ${s.ayahs} Ayahs</div>
+              </div>
+            </div>
+            <div class="text-base font-semibold opacity-90">${s.arabic}</div>
+          `;
+
+          // Right-click opens native-style context menu
+          row.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            openContextMenu(s);
+          });
+
+          // Long-press (450ms) opens context menu; short tap opens reader
+          let pressTimer = null;
+          let didLongPress = false;
+          row.addEventListener('pointerdown', () => {
+            didLongPress = false;
+            pressTimer = setTimeout(() => {
+              didLongPress = true;
+              openContextMenu(s);
+            }, 450);
+          });
+          row.addEventListener('pointerup', () => {
+            clearTimeout(pressTimer);
+            if (!didLongPress) {
+              lastReadSurah = s;
+              renderSurahList();
+              openReader();
+            }
+          });
+          row.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+          row.addEventListener('pointercancel', () => clearTimeout(pressTimer));
+
+          listEl.appendChild(row);
+        });
+      }
+
+      document.getElementById('quranResumeBtn').addEventListener('click', openReader);
+      document.getElementById('readerBackBtn').addEventListener('click', closeReader);
+      ctxOverlay.addEventListener('click', (e) => { if (e.target === ctxOverlay) closeContextMenu(); });
+
+      document.getElementById('ctxPlayBtn').addEventListener('click', () => {
+        if (ctxTargetSurah) {
+          playingSurah = ctxTargetSurah;
+          isPlaying = true;
+        }
+        closeContextMenu();
+        renderSurahList();
+      });
+
+      document.getElementById('ctxBookmarkBtn').addEventListener('click', () => {
+        if (ctxTargetSurah) {
+          if (bookmarkedSurahs.has(ctxTargetSurah.number)) bookmarkedSurahs.delete(ctxTargetSurah.number);
+          else bookmarkedSurahs.add(ctxTargetSurah.number);
+        }
+        closeContextMenu();
+        renderSurahList();
+      });
+
+      document.getElementById('ctxLastReadBtn').addEventListener('click', () => {
+        if (ctxTargetSurah) {
+          lastReadSurah = ctxTargetSurah;
+        }
+        closeContextMenu();
+        renderSurahList();
+      });
+
+      document.getElementById('miniPlayerToggleBtn').addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        renderSurahList();
+      });
+      document.getElementById('miniPlayerCloseBtn').addEventListener('click', () => {
+        playingSurah = null;
+        isPlaying = false;
+        renderSurahList();
+      });
+
+      renderSurahList();
+
       const star = (cx, cy, r) => Array.from({ length: 16 }, (_, i) => {
         const rr = i % 2 === 0 ? r : r * 0.62, a = i * Math.PI / 8 - Math.PI / 2;
         return `${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`;
@@ -1957,6 +2164,22 @@
       });
     })();
     document.getElementById('bottomTabSettings').addEventListener('click', () => switchTab('settings'));
+
+    // Live 1-second prayer countdown ticker
+    setInterval(() => {
+      const target = window.__simNextPrayerTime;
+      if (!target) return;
+      const diffSec = Math.max(0, Math.floor((target - new Date()) / 1000));
+      const hrs = Math.floor(diffSec / 3600);
+      const mins = Math.floor((diffSec % 3600) / 60);
+      const secs = diffSec % 60;
+      const cdEl = document.getElementById('nextCountdownText');
+      if (cdEl) {
+        cdEl.textContent = hrs >= 1
+          ? `${hrs}h ${mins}m`
+          : `${mins}m ${String(secs).padStart(2, '0')}s`;
+      }
+    }, 1000);
 
     renderAll();
   </script>

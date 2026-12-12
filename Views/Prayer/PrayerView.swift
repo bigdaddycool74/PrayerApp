@@ -127,34 +127,39 @@ struct PrayerView: View {
             .padding(.top, -6)
             .padding(.bottom, 2)
 
-            HStack {
-                Label {
-                    Text("Next: ")
-                        .foregroundStyle(secondaryText) +
-                    Text(prayerManager.nextUpcomingPrayer.rawValue)
-                        .foregroundStyle(primaryText)
-                        .fontWeight(.semibold) +
-                    Text(" in ")
-                        .foregroundStyle(secondaryText) +
-                    Text(prayerManager.countdownText)
-                        .foregroundStyle(accent)
-                        .fontWeight(.semibold)
-                } icon: {
-                    Image(systemName: "clock.fill")
-                        .font(.caption)
-                        .foregroundStyle(accent)
-                }
-                .font(.subheadline)
-                .contentTransition(.numericText())
-                .animation(.snappy, value: prayerManager.countdownText)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let countdown = formattedCountdown(until: prayerManager.nextPrayerTimestamp, now: context.date)
 
-                Spacer()
-
-                Text(prayerManager.formattedTime(prayerManager.nextPrayerTimestamp))
-                    .font(.caption.monospacedDigit().weight(.medium))
-                    .foregroundStyle(secondaryText)
+                HStack {
+                    Label {
+                        Text("Next: ")
+                            .foregroundStyle(secondaryText) +
+                        Text(prayerManager.nextUpcomingPrayer.rawValue)
+                            .foregroundStyle(primaryText)
+                            .fontWeight(.semibold) +
+                        Text(" in ")
+                            .foregroundStyle(secondaryText) +
+                        Text(countdown)
+                            .foregroundStyle(accent)
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                    } icon: {
+                        Image(systemName: "clock.fill")
+                            .font(.caption)
+                            .foregroundStyle(accent)
+                    }
+                    .font(.subheadline)
                     .contentTransition(.numericText())
-                    .animation(.snappy, value: prayerManager.nextPrayerTimestamp)
+                    .animation(.snappy, value: countdown)
+
+                    Spacer()
+
+                    Text(prayerManager.formattedTime(prayerManager.nextPrayerTimestamp))
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .foregroundStyle(secondaryText)
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: prayerManager.nextPrayerTimestamp)
+                }
             }
         }
         .padding(.horizontal, 18)
@@ -176,6 +181,19 @@ struct PrayerView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
+    }
+
+    private func formattedCountdown(until target: Date, now: Date) -> String {
+        let remaining = max(0, Int(target.timeIntervalSince(now)))
+        let hours = remaining / 3600
+        let minutes = (remaining % 3600) / 60
+        let seconds = remaining % 60
+
+        if hours >= 1 {
+            return "\(hours)h \(minutes)m"
+        } else {
+            return "\(minutes)m \(String(format: "%02d", seconds))s"
+        }
     }
 
     // MARK: - Date Scroller Bar

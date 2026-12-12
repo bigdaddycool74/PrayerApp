@@ -67,19 +67,33 @@ struct QiblaView: View {
                 .transition(.opacity)
             }
 
-            VStack(spacing: 28) {
-                topStatusHeader(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+            GeometryReader { geo in
+                let dialScale = min(max(geo.size.width - 24, 280), 366) / 300.0
 
-                Spacer(minLength: 0)
+                VStack(spacing: 24) {
+                    topStatusHeader(card: card, primaryText: primaryText, border: border, accent: accent)
 
-                compassDial(bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                    Spacer(minLength: 0)
 
-                alignmentReadoutCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                    compassDial(
+                        scale: dialScale,
+                        bg: bg,
+                        card: card,
+                        primaryText: primaryText,
+                        secondaryText: secondaryText,
+                        border: border,
+                        accent: accent
+                    )
 
-                Spacer(minLength: 0)
+                    pillarsDirectionalGuidance(primaryText: primaryText, secondaryText: secondaryText, accent: accent)
+                        .padding(.top, 8)
+
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 16)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
         }
         .onAppear {
             displayHeading = activeHeading
@@ -96,8 +110,10 @@ struct QiblaView: View {
 
     // MARK: - Top Header
 
-    private func topStatusHeader(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
+    private func topStatusHeader(card: Color, primaryText: Color, border: Color, accent: Color) -> some View {
         HStack {
+            Spacer()
+
             HStack(spacing: 6) {
                 Image(systemName: "location.north.line.fill")
                     .font(.caption.weight(.semibold))
@@ -106,22 +122,26 @@ struct QiblaView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(primaryText)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(card, in: Capsule())
             .overlay(Capsule().stroke(border, lineWidth: 1))
 
             Spacer()
-
-            Text(String(format: "%.4f°, %.4f°", locationManager.coordinates.latitude, locationManager.coordinates.longitude))
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(secondaryText)
         }
     }
 
     // MARK: - Compass Dial
 
-    private func compassDial(bg: Color, card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
+    private func compassDial(
+        scale s: CGFloat,
+        bg: Color,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
         ZStack {
             // Soft emerald-gold outer halo when locked on the Kaaba
             Circle()
@@ -130,11 +150,11 @@ struct QiblaView: View {
                         colors: [emerald, goldAccent, emerald, goldAccent, emerald],
                         center: .center
                     ),
-                    lineWidth: 6
+                    lineWidth: 7
                 )
-                .frame(width: 304, height: 304)
-                .blur(radius: 10)
-                .opacity(isAligned ? 0.85 : 0)
+                .frame(width: 304 * s, height: 304 * s)
+                .blur(radius: 12)
+                .opacity(isAligned ? 0.9 : 0)
 
             // Outer bezel ring: gold double-rule at rest, full emerald-gold light-up when aligned
             Circle()
@@ -142,43 +162,43 @@ struct QiblaView: View {
                     isAligned
                         ? AnyShapeStyle(AngularGradient(colors: [emerald, goldAccent, emerald, goldAccent, emerald], center: .center))
                         : AnyShapeStyle(bezelGold.opacity(0.35)),
-                    lineWidth: isAligned ? 5 : 2
+                    lineWidth: isAligned ? 5.5 : 2.2
                 )
-                .frame(width: 300, height: 300)
-                .shadow(color: isAligned ? emerald.opacity(0.55) : .clear, radius: 14)
+                .frame(width: 300 * s, height: 300 * s)
+                .shadow(color: isAligned ? emerald.opacity(0.55) : .clear, radius: 16)
             Circle()
-                .stroke(bezelSilver.opacity(isAligned ? 0.0 : 0.28), lineWidth: 0.8)
-                .frame(width: 294, height: 294)
+                .stroke(bezelSilver.opacity(isAligned ? 0.0 : 0.28), lineWidth: 0.9)
+                .frame(width: 294 * s, height: 294 * s)
 
             Circle()
                 .fill(card)
-                .frame(width: 284, height: 284)
+                .frame(width: 284 * s, height: 284 * s)
 
             VStack(spacing: 0) {
                 Capsule()
                     .fill(isAligned ? accent : primaryText)
-                    .frame(width: 4, height: 18)
-                    .offset(y: -152)
+                    .frame(width: 4.5, height: 20)
+                    .offset(y: -152 * s)
                 Spacer()
             }
-            .frame(width: 300, height: 300)
+            .frame(width: 300 * s, height: 300 * s)
 
             ZStack {
                 // Inner astrolabe: Rub el Hizb octagram + concentric gold / emerald-teal linework
-                astrolabeLinework()
+                astrolabeLinework(scale: s)
 
                 // Outer bezel: crisp 0-360 degree ticks (gold + silver) with numerals every 30 degrees
-                bezelTicks()
+                bezelTicks(scale: s)
                 ForEach(0..<12, id: \.self) { i in
-                    bezelNumeral(degrees: i * 30)
+                    bezelNumeral(degrees: i * 30, scale: s)
                 }
 
-                cardinalLabel("N", angle: 0, color: .red.opacity(0.9))
-                cardinalLabel("E", angle: 90, color: primaryText.opacity(0.7))
-                cardinalLabel("S", angle: 180, color: primaryText.opacity(0.7))
-                cardinalLabel("W", angle: 270, color: primaryText.opacity(0.7))
+                cardinalLabel("N", angle: 0, color: .red.opacity(0.9), scale: s)
+                cardinalLabel("E", angle: 90, color: primaryText.opacity(0.72), scale: s)
+                cardinalLabel("S", angle: 180, color: primaryText.opacity(0.72), scale: s)
+                cardinalLabel("W", angle: 270, color: primaryText.opacity(0.72), scale: s)
 
-                qiblaNeedle(accent: accent)
+                qiblaNeedle(accent: accent, scale: s)
                     .rotationEffect(.degrees(qiblaBearing))
             }
             .rotationEffect(.degrees(-displayHeading))
@@ -187,20 +207,20 @@ struct QiblaView: View {
             ZStack {
                 Circle()
                     .fill(bg)
-                    .frame(width: 68, height: 68)
+                    .frame(width: 78, height: 78)
                     .overlay(
                         Circle()
-                            .stroke(isAligned ? accent : border, lineWidth: 1.5)
+                            .stroke(isAligned ? accent : border, lineWidth: 1.6)
                     )
 
                 VStack(spacing: 2) {
                     Image(systemName: isAligned ? "checkmark.seal.fill" : "cube.fill")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 23, weight: .semibold))
                         .foregroundStyle(isAligned ? accent : goldAccent)
 
                     Text("KAABA")
-                        .font(.system(size: 8, weight: .bold))
-                        .tracking(1.2)
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.3)
                         .foregroundStyle(secondaryText)
                 }
             }
@@ -213,28 +233,28 @@ struct QiblaView: View {
 
     /// Rub el Hizb octagram (two overlapping squares) with concentric circles and radial spokes.
     /// Gold #D4AF37 @ 22% and emerald-teal #10B981 @ 18%.
-    private func astrolabeLinework() -> some View {
-        let r: CGFloat = 86
-        let gold = bezelGold.opacity(0.22)
-        let teal = tealEmerald.opacity(0.18)
+    private func astrolabeLinework(scale s: CGFloat) -> some View {
+        let r: CGFloat = 86 * s
+        let gold = bezelGold.opacity(0.24)
+        let teal = tealEmerald.opacity(0.20)
         return ZStack {
             // Octagram star
             ForEach(0..<2, id: \.self) { i in
                 Rectangle()
-                    .stroke(gold, lineWidth: 1.2)
+                    .stroke(gold, lineWidth: 1.3)
                     .frame(width: r * 1.4142, height: r * 1.4142)
                     .rotationEffect(.degrees(i == 0 ? 0 : 45))
             }
             // Concentric circles
-            Circle().stroke(teal, lineWidth: 1).frame(width: r * 2, height: r * 2)
-            Circle().stroke(gold, lineWidth: 1).frame(width: r * 1.5, height: r * 1.5)
-            Circle().stroke(teal, lineWidth: 1).frame(width: r * 1.08, height: r * 1.08)
-            Circle().stroke(gold, style: StrokeStyle(lineWidth: 1, dash: [2, 3])).frame(width: r * 0.62, height: r * 0.62)
+            Circle().stroke(teal, lineWidth: 1.1).frame(width: r * 2, height: r * 2)
+            Circle().stroke(gold, lineWidth: 1.1).frame(width: r * 1.5, height: r * 1.5)
+            Circle().stroke(teal, lineWidth: 1.1).frame(width: r * 1.08, height: r * 1.08)
+            Circle().stroke(gold, style: StrokeStyle(lineWidth: 1.1, dash: [2.5, 3.5])).frame(width: r * 0.62, height: r * 0.62)
             // Radial spokes every 22.5 degrees
             ForEach(0..<16, id: \.self) { i in
                 Rectangle()
                     .fill(teal)
-                    .frame(width: 0.8, height: r * 0.62)
+                    .frame(width: 0.9, height: r * 0.62)
                     .offset(y: -r * 0.5)
                     .rotationEffect(.degrees(Double(i) * 22.5))
             }
@@ -244,31 +264,32 @@ struct QiblaView: View {
 
     /// 360 degree ticks hugging the rim: silver every 1 degree, gold every 5, bold every 10/30.
     /// When aligned the whole bezel lights up emerald / gold.
-    private func bezelTicks() -> some View {
+    private func bezelTicks(scale s: CGFloat) -> some View {
         let lit = isAligned
         let silver = bezelSilver
         let gold = bezelGold
         let emeraldColor = tealEmerald
+        let diameter = 284 * s
         return Canvas { context, size in
             let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let outer: CGFloat = 140
+            let outer: CGFloat = 140 * s
 
             for deg in 0..<360 {
                 let is30 = deg % 30 == 0
                 let is10 = deg % 10 == 0
                 let is5 = deg % 5 == 0
-                let length: CGFloat = is30 ? 15 : (is10 ? 11 : (is5 ? 8 : 4))
+                let length: CGFloat = (is30 ? 15 : (is10 ? 11 : (is5 ? 8 : 4))) * s
                 let color: Color
                 let width: CGFloat
                 if is30 {
-                    color = lit ? gold.opacity(0.95) : gold.opacity(0.75)
-                    width = 2
+                    color = lit ? gold.opacity(0.95) : gold.opacity(0.78)
+                    width = 2.2
                 } else if is5 {
-                    color = lit ? emeraldColor.opacity(0.9) : gold.opacity(0.35)
-                    width = is10 ? 1.3 : 1
+                    color = lit ? emeraldColor.opacity(0.9) : gold.opacity(0.38)
+                    width = is10 ? 1.4 : 1.05
                 } else {
-                    color = lit ? emeraldColor.opacity(0.55) : silver.opacity(0.32)
-                    width = 0.6
+                    color = lit ? emeraldColor.opacity(0.55) : silver.opacity(0.34)
+                    width = 0.65
                 }
                 let a = (Double(deg) - 90) * .pi / 180
                 var path = Path()
@@ -277,31 +298,31 @@ struct QiblaView: View {
                 context.stroke(path, with: .color(deg == 0 ? Color.red.opacity(0.9) : color), lineWidth: width)
             }
         }
-        .frame(width: 284, height: 284)
+        .frame(width: diameter, height: diameter)
         .allowsHitTesting(false)
     }
 
-    private func bezelNumeral(degrees: Int) -> some View {
+    private func bezelNumeral(degrees: Int, scale s: CGFloat) -> some View {
         Text("\(degrees)")
-            .font(.system(size: 9, weight: .semibold, design: .monospaced))
-            .foregroundStyle(isAligned ? tealEmerald : bezelSilver.opacity(0.8))
-            .offset(y: -112)
+            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+            .foregroundStyle(isAligned ? tealEmerald : bezelSilver.opacity(0.82))
+            .offset(y: -112 * s)
             .rotationEffect(.degrees(Double(degrees)))
     }
 
-    private func cardinalLabel(_ title: String, angle: Double, color: Color) -> some View {
+    private func cardinalLabel(_ title: String, angle: Double, color: Color, scale s: CGFloat) -> some View {
         VStack {
             Text(title)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundStyle(color)
-                .padding(.top, 50)
+                .padding(.top, 50 * s)
             Spacer()
         }
-        .frame(width: 284, height: 284)
+        .frame(width: 284 * s, height: 284 * s)
         .rotationEffect(.degrees(angle))
     }
 
-    private func qiblaNeedle(accent: Color) -> some View {
+    private func qiblaNeedle(accent: Color, scale s: CGFloat) -> some View {
         VStack(spacing: 0) {
             ZStack {
                 // Luminous gold-emerald radial glow behind the Kaaba pointer
@@ -311,20 +332,20 @@ struct QiblaView: View {
                             colors: [goldAccent.opacity(0.75), emerald.opacity(0.45), .clear],
                             center: .center,
                             startRadius: 2,
-                            endRadius: 34
+                            endRadius: 34 * s
                         )
                     )
-                    .frame(width: 68, height: 68)
+                    .frame(width: 68 * s, height: 68 * s)
                 Circle()
                     .fill(isAligned ? accent : goldAccent)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 28, height: 28)
                     .shadow(color: (isAligned ? accent : goldAccent).opacity(0.6), radius: 10)
 
                 Image(systemName: "location.north.fill")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.black)
             }
-            .offset(y: -15)
+            .offset(y: -15 * s)
 
             Capsule()
                 .fill(
@@ -334,67 +355,66 @@ struct QiblaView: View {
                         endPoint: .bottom
                     )
                 )
-                .frame(width: 3, height: 85)
-                .offset(y: -10)
+                .frame(width: 3.4, height: 85 * s)
+                .offset(y: -10 * s)
 
             Spacer()
         }
-        .frame(width: 284, height: 284)
+        .frame(width: 284 * s, height: 284 * s)
     }
 
-    // MARK: - Readout Card
+    // MARK: - Pillars-Style Directional Guidance
 
-    private func alignmentReadoutCard(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
-        let cardinal = LocationManager.cardinalDirection(for: qiblaBearing)
+    private var guidanceStateKey: Int {
+        if isAligned { return 0 }
+        return locationManager.angularDeltaToQibla > 0 ? 1 : -1
+    }
 
-        return VStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(Int(qiblaBearing.rounded()))° \(cardinal)")
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
-                    .foregroundStyle(primaryText)
+    private func pillarsDirectionalGuidance(primaryText: Color, secondaryText: Color, accent: Color) -> some View {
+        let delta = locationManager.angularDeltaToQibla
+        let turnRight = delta > 0
 
-                Text("Qibla Bearing")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(secondaryText)
-            }
-
-            HStack(spacing: 8) {
-                if isAligned {
+        return VStack(spacing: 8) {
+            if isAligned {
+                HStack(spacing: 8) {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.black)
-                        .padding(4)
-                        .background(emerald, in: Circle())
-                } else {
-                    Circle()
-                        .fill(goldAccent)
-                        .frame(width: 8, height: 8)
-                }
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(emerald)
 
-                Text(
-                    isAligned
-                    ? "Aligned with Qibla"
-                    : "Rotate device until the Qibla needle aligns with the top marker (Heading: \(Int(activeHeading.rounded()))°)"
-                )
-                .font(.caption.weight(.medium))
-                .foregroundStyle(isAligned ? emerald : secondaryText)
+                    (
+                        Text("You're facing ")
+                            .foregroundStyle(primaryText) +
+                        Text("Makkah")
+                            .foregroundStyle(goldAccent)
+                    )
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                }
                 .multilineTextAlignment(.center)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else {
+                HStack(spacing: 10) {
+                    if !turnRight {
+                        Image(systemName: "arrow.turn.up.left")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(goldAccent)
+                    }
+
+                    Text(turnRight ? "Turn to your right" : "Turn to your left")
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .foregroundStyle(primaryText)
+
+                    if turnRight {
+                        Image(systemName: "arrow.turn.up.right")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(goldAccent)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .transition(.opacity)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(
-                (isAligned ? emerald : primaryText).opacity(isAligned ? 0.18 : 0.10),
-                in: Capsule()
-            )
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
-        .padding(.horizontal, 16)
-        .background(card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(isAligned ? accent.opacity(0.45) : border, lineWidth: 1)
-        )
+        .frame(minHeight: 44)
+        .animation(.easeInOut(duration: 0.22), value: guidanceStateKey)
     }
 }
 
