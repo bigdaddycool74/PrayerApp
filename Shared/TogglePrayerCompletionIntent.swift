@@ -33,24 +33,32 @@ struct TogglePrayerCompletionIntent: AppIntent {
 
         let now = Date()
         let snapshot = SharedPrayerStore.load()
-        if let todayTimes = SharedPrayerCalculator.prayerTimes(for: now, snapshot: snapshot) {
-            let scheduledTime: Date
-            switch slot {
-            case .fajr: scheduledTime = todayTimes.fajr
-            case .sunrise: scheduledTime = todayTimes.sunrise
-            case .dhuhr: scheduledTime = todayTimes.dhuhr
-            case .asr: scheduledTime = todayTimes.asr
-            case .maghrib: scheduledTime = todayTimes.maghrib
-            case .isha: scheduledTime = todayTimes.isha
-            }
-            guard scheduledTime <= now else {
-                return .result()
-            }
+        guard let todayTimes = SharedPrayerCalculator.prayerTimes(for: now, snapshot: snapshot) else {
+            return .result()
+        }
+
+        let obligatoryTimes: [(WidgetPrayerSlot, Date)] = [
+            (.fajr, todayTimes.fajr),
+            (.dhuhr, todayTimes.dhuhr),
+            (.asr, todayTimes.asr),
+            (.maghrib, todayTimes.maghrib),
+            (.isha, todayTimes.isha)
+        ]
+
+        let eligibleSlots = Set(
+            obligatoryTimes
+                .filter { $0.1 <= now }
+                .map { $0.0.rawValue }
+        )
+
+        guard eligibleSlots.contains(slot.rawValue) else {
+            return .result()
         }
 
         SharedPrayerCompletionStore.toggle(
             slotRawValue: slot.rawValue,
             for: now,
+            allowedSlots: eligibleSlots,
             reloadWidgets: true
         )
 

@@ -553,11 +553,22 @@ enum SharedPrayerCompletionStore {
     }
 
     @discardableResult
-    static func toggle(slotRawValue: String, for date: Date = Date(), reloadWidgets: Bool = true) -> Bool {
+    static func toggle(
+        slotRawValue: String,
+        for date: Date = Date(),
+        allowedSlots: Set<String>? = nil,
+        reloadWidgets: Bool = true
+    ) -> Bool {
         guard let canonical = canonicalSlotRawValue(slotRawValue) else { return false }
+        if let allowedSlots, !allowedSlots.contains(canonical) {
+            return false
+        }
         let key = dateKey(for: date)
         var log = loadLog()
         var set = log[key] ?? []
+        if let allowedSlots {
+            set = set.intersection(allowedSlots)
+        }
         let nowCompleted: Bool
         if set.contains(canonical) {
             set.remove(canonical)

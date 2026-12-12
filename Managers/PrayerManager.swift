@@ -440,13 +440,18 @@ final class PrayerManager: ObservableObject {
         let now = Date()
 
         // Guard against tracking any prayer whose scheduled timestamp is still in the future
-        if let scheduledItem = scheduleItems(for: targetDate).first(where: { $0.slot == slot }),
-           scheduledItem.time > now {
+        let dayItems = scheduleItems(for: targetDate)
+        let eligibleSlots = Set(
+            dayItems
+                .filter { $0.slot.isObligatoryPrayer && $0.time <= now }
+                .map { $0.slot.rawValue }
+        )
+        guard eligibleSlots.contains(slot.rawValue) else {
             return
         }
 
         let key = dateKey(for: targetDate)
-        var set = completedLog[key] ?? []
+        var set = (completedLog[key] ?? []).intersection(eligibleSlots)
         if set.contains(slot.rawValue) {
             set.remove(slot.rawValue)
         } else {
@@ -458,7 +463,14 @@ final class PrayerManager: ObservableObject {
 
     func completedCount(on date: Date) -> Int {
         let key = dateKey(for: date)
-        return completedLog[key]?.count ?? 0
+        guard let logged = completedLog[key], !logged.isEmpty else { return 0 }
+        let now = Date()
+        let eligibleSlots = Set(
+            scheduleItems(for: date)
+                .filter { $0.slot.isObligatoryPrayer && $0.time <= now }
+                .map { $0.slot.rawValue }
+        )
+        return logged.intersection(eligibleSlots).count
     }
 
     /// Generates the 7-day tracker array (M, T, W, T, F, S, S) for the week containing `selectedDate`.

@@ -24,12 +24,14 @@ struct PrayerWidgetEntry: TimelineEntry {
 
 struct PrayerWidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> PrayerWidgetEntry {
-        makeEntry(for: Date(), snapshot: SharedPrayerStore.load())
+        let now = Date()
+        return makeEntry(for: now, generatedAt: now, snapshot: SharedPrayerStore.load())
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PrayerWidgetEntry) -> Void) {
+        let now = Date()
         let snapshot = SharedPrayerStore.load()
-        completion(makeEntry(for: Date(), snapshot: snapshot))
+        completion(makeEntry(for: now, generatedAt: now, snapshot: snapshot))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PrayerWidgetEntry>) -> Void) {
@@ -77,7 +79,7 @@ struct PrayerWidgetProvider: TimelineProvider {
 
         // Sort and deduplicate transition timestamps
         let sortedDates = Array(Set(transitionDates)).sorted()
-        let entries = sortedDates.map { makeEntry(for: $0, snapshot: snapshot) }
+        let entries = sortedDates.map { makeEntry(for: $0, generatedAt: now, snapshot: snapshot) }
 
         // Ask WidgetKit to refresh after midnight / next day's Fajr
         let fallbackRefresh = calendar.date(byAdding: .hour, value: 6, to: now) ?? now.addingTimeInterval(21_600)
@@ -85,11 +87,11 @@ struct PrayerWidgetProvider: TimelineProvider {
         completion(Timeline(entries: entries, policy: .after(max(fallbackRefresh, refreshDate))))
     }
 
-    private func makeEntry(for date: Date, snapshot: SharedPrayerSnapshot) -> PrayerWidgetEntry {
+    private func makeEntry(for date: Date, generatedAt: Date, snapshot: SharedPrayerSnapshot) -> PrayerWidgetEntry {
         let calendar = SharedPrayerCalculator.gregorianCalendar
         let hijriFull = SharedPrayerCalculator.hijriDateString(for: date, dayOffset: snapshot.hijriDayOffset)
         let hijriParts = SharedPrayerCalculator.hijriDayAndMonthYear(for: date, dayOffset: snapshot.hijriDayOffset)
-        let completedSet = SharedPrayerCompletionStore.completedSlots(for: date)
+        let rawCompletedSet = SharedPrayerCompletionStore.completedSlots(for: date)
 
         guard let todayTimes = SharedPrayerCalculator.prayerTimes(for: date, snapshot: snapshot) else {
             let fallbackNext = date.addingTimeInterval(3600)
@@ -105,7 +107,7 @@ struct PrayerWidgetProvider: TimelineProvider {
                 nextPrayerTime: fallbackNext,
                 sunriseTime: date,
                 currentWindowStart: date.addingTimeInterval(-3600),
-                completedToday: completedSet,
+                completedToday: [],
                 showJumuahOnFridays: snapshot.showJumuahOnFridays,
                 appearanceModeRawValue: snapshot.appearanceModeRawValue,
                 accentThemeRawValue: snapshot.accentThemeRawValue
@@ -146,6 +148,16 @@ struct PrayerWidgetProvider: TimelineProvider {
             (.maghrib, todayTimes.maghrib),
             (.isha, todayTimes.isha)
         ]
+
+        // Only reflect obligatory prayers that had already arrived by the time this timeline was generated.
+        // This guarantees a pre-scheduled NOW transition entry can never auto-reveal a future completion.
+        let effectiveCutoff = min(date, generatedAt)
+        let eligibleSlotNames = Set(
+            rawMap
+                .filter { $0.0.isObligatory && $0.1 <= effectiveCutoff }
+                .map { $0.0.rawValue }
+        )
+        let completedSet = rawCompletedSet.intersection(eligibleSlotNames)
 
         let rows = rawMap.map { slot, time in
             WidgetPrayerRow(

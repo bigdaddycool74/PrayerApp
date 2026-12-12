@@ -83,7 +83,7 @@ struct InteractiveSmallPrayerCheckInView: View {
                     let isCurrent = row.isCurrent
 
                     Button(intent: TogglePrayerCompletionIntent(prayer: row.slot)) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4.5) {
                             ZStack {
                                 Circle()
                                     .stroke(
@@ -111,14 +111,17 @@ struct InteractiveSmallPrayerCheckInView: View {
                                 )
                                 .strikethrough(isDone && !isCurrent, color: secondaryText.opacity(0.5))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .layoutPriority(2)
 
                             if isCurrent {
                                 Text("NOW")
-                                    .font(.system(size: 7, weight: .heavy, design: .rounded))
+                                    .font(.system(size: 6.5, weight: .heavy, design: .rounded))
                                     .foregroundStyle(.black)
-                                    .padding(.horizontal, 4)
+                                    .padding(.horizontal, 3.5)
                                     .padding(.vertical, 1)
                                     .background(accent, in: Capsule())
+                                    .fixedSize()
                             }
 
                             Spacer(minLength: 2)
@@ -127,8 +130,9 @@ struct InteractiveSmallPrayerCheckInView: View {
                                 .font(.system(size: 10.5, weight: isCurrent ? .bold : .semibold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(isCurrent ? accent : secondaryText)
                                 .lineLimit(1)
+                                .fixedSize()
                         }
-                        .padding(.horizontal, 5)
+                        .padding(.horizontal, 4.5)
                         .padding(.vertical, 3)
                         .background(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -147,8 +151,8 @@ struct InteractiveSmallPrayerCheckInView: View {
             }
             .frame(maxHeight: .infinity, alignment: .center)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
         .containerBackground(for: .widget) {
             ZStack {
                 surfaceBase
@@ -215,26 +219,27 @@ struct InteractiveMediumPrayerCheckInView: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            // LEFT COLUMN: Current Prayer, Mini Solar Arc, City & Live Countdown
+        HStack(spacing: 10) {
+            // LEFT COLUMN: Compact Summary (City, Current Prayer, Mini Solar Arc & Countdown)
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
+                HStack(spacing: 3.5) {
                     Image(systemName: "location.fill")
-                        .font(.system(size: 8.5, weight: .semibold))
+                        .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(accent)
                     Text(entry.cityName)
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(secondaryText)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
 
                 Text(entry.currentPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
                     .foregroundStyle(primaryText)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.78)
 
                 WidgetSolarHorizonArc(
                     slot: entry.currentPrayer,
@@ -242,52 +247,54 @@ struct InteractiveMediumPrayerCheckInView: View {
                     accent: accent,
                     isDark: isDark
                 )
-                .frame(height: 30)
-                .padding(.vertical, 4)
+                .frame(height: 22)
+                .padding(.vertical, 2)
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
 
                 VStack(alignment: .leading, spacing: 1.5) {
                     HStack(spacing: 3) {
                         Image(systemName: "clock.fill")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 8.5, weight: .semibold))
                             .foregroundStyle(accent)
                         Text("Next: \(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))")
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                             .foregroundStyle(secondaryText)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
 
-                    HStack(spacing: 4) {
+                    HStack(spacing: 3) {
                         if entry.nextPrayerTime > entry.date {
                             Text(timerInterval: entry.date...entry.nextPrayerTime, countsDown: true)
-                                .font(.system(size: 12.5, weight: .bold, design: .rounded).monospacedDigit())
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(accent)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                                .minimumScaleFactor(0.75)
                         }
-                        Text("• \(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime, includePeriod: false))")
-                            .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                        Text("· \(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime, includePeriod: false))")
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded).monospacedDigit())
                             .foregroundStyle(secondaryText)
                             .lineLimit(1)
+                            .fixedSize()
                     }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .frame(width: 106, maxHeight: .infinity, alignment: .leading)
 
             Rectangle()
                 .fill(subtleBorder)
                 .frame(width: 0.75)
                 .padding(.vertical, 4)
 
-            // RIGHT COLUMN: X/5 Logged Header + 5 Interactive Prayer Check-In Rows
+            // RIGHT COLUMN: X/5 Logged Header + Spacious 5 Interactive Prayer Check-In Rows
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
+                HStack(spacing: 6) {
                     Text("Today")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(secondaryText)
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
                     Text("\(loggedCount)/5 Logged")
                         .font(.system(size: 9, weight: .bold, design: .rounded).monospacedDigit())
@@ -298,6 +305,7 @@ struct InteractiveMediumPrayerCheckInView: View {
                             Capsule().fill(loggedCount == 5 ? accent : accent.opacity(isDark ? 0.18 : 0.14))
                         )
                         .lineLimit(1)
+                        .fixedSize()
                 }
 
                 VStack(spacing: 2.5) {
@@ -307,59 +315,63 @@ struct InteractiveMediumPrayerCheckInView: View {
                         let isCurrent = row.isCurrent
 
                         Button(intent: TogglePrayerCompletionIntent(prayer: row.slot)) {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 7) {
                                 ZStack {
                                     Circle()
                                         .stroke(
                                             isDone ? accent : secondaryText.opacity(isFuture ? 0.30 : 0.45),
-                                            lineWidth: 1.4
+                                            lineWidth: 1.5
                                         )
-                                        .frame(width: 15, height: 15)
+                                        .frame(width: 16, height: 16)
 
                                     if isDone {
                                         Circle()
                                             .fill(accent)
-                                            .frame(width: 15, height: 15)
+                                            .frame(width: 16, height: 16)
 
                                         Image(systemName: "checkmark")
-                                            .font(.system(size: 8, weight: .black))
+                                            .font(.system(size: 8.5, weight: .black))
                                             .foregroundStyle(.black)
                                     }
                                 }
 
                                 Text(row.slot.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
-                                    .font(.system(size: 11, weight: isCurrent ? .bold : .semibold, design: .rounded))
+                                    .font(.system(size: 12, weight: isCurrent ? .bold : .semibold, design: .rounded))
                                     .foregroundStyle(
                                         isCurrent ? primaryText :
-                                        isDone ? secondaryText : primaryText.opacity(0.90)
+                                        isDone ? secondaryText : primaryText.opacity(0.92)
                                     )
                                     .strikethrough(isDone && !isCurrent, color: secondaryText.opacity(0.5))
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.9)
+                                    .layoutPriority(2)
 
                                 if isCurrent {
                                     Text("NOW")
                                         .font(.system(size: 7, weight: .heavy, design: .rounded))
                                         .foregroundStyle(.black)
-                                        .padding(.horizontal, 4)
-                                        .padding(.vertical, 1)
+                                        .padding(.horizontal, 4.5)
+                                        .padding(.vertical, 1.5)
                                         .background(accent, in: Capsule())
+                                        .fixedSize()
                                 }
 
-                                Spacer(minLength: 2)
+                                Spacer(minLength: 6)
 
                                 Text(SharedPrayerCalculator.formattedTime(row.time, includePeriod: false))
-                                    .font(.system(size: 10.5, weight: isCurrent ? .bold : .semibold, design: .rounded).monospacedDigit())
+                                    .font(.system(size: 11.5, weight: isCurrent ? .bold : .semibold, design: .rounded).monospacedDigit())
                                     .foregroundStyle(isCurrent ? accent : secondaryText)
                                     .lineLimit(1)
+                                    .fixedSize()
                             }
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2.5)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
                             .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                                     .fill(isCurrent ? accent.opacity(isDark ? 0.16 : 0.13) : .clear)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
                                     .stroke(isCurrent ? accent.opacity(0.40) : .clear, lineWidth: 0.7)
                             )
                             .contentShape(Rectangle())
@@ -369,11 +381,12 @@ struct InteractiveMediumPrayerCheckInView: View {
                         .opacity(isFuture ? 0.45 : 1.0)
                     }
                 }
+                .frame(maxHeight: .infinity, alignment: .center)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .containerBackground(for: .widget) {
             ZStack {
                 surfaceBase

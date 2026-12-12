@@ -526,7 +526,7 @@ struct PrayerView: View {
         return HStack(spacing: 12) {
             if item.slot.isObligatoryPrayer {
                 Button {
-                    guard canTrack else { return }
+                    guard prayerManager.canTrackPrayer(item) else { return }
                     withAnimation(.snappy(duration: 0.2)) {
                         prayerManager.togglePrayerCompletion(item.slot)
                     }
