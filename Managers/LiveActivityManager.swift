@@ -50,6 +50,7 @@ final class LiveActivityManager: ObservableObject {
     }
 
     @Published private(set) var statusMessage: String? = nil
+    @Published private(set) var hasActiveActivity: Bool = false
 
     private var isInitialized = false
 
@@ -61,9 +62,18 @@ final class LiveActivityManager: ObservableObject {
         self.leadMinutes = max(5, min(60, saved.liveActivityLeadMinutes))
         self.postMinutes = max(0, min(30, saved.liveActivityPostMinutes))
         self.isInitialized = true
+        refreshActiveState()
     }
 
     // MARK: - Lifecycle Sync
+
+    func refreshActiveState() {
+        #if canImport(ActivityKit)
+        hasActiveActivity = !Activity<PrayerActivityAttributes>.activities.isEmpty
+        #else
+        hasActiveActivity = false
+        #endif
+    }
 
     func sync(prayerManager: PrayerManager, locationManager: LocationManager) {
         #if canImport(ActivityKit)
@@ -77,6 +87,15 @@ final class LiveActivityManager: ObservableObject {
         #if canImport(ActivityKit)
         Task {
             await startPreviewAsync(prayerManager: prayerManager, locationManager: locationManager)
+        }
+        #endif
+    }
+
+    func stopPreview() {
+        #if canImport(ActivityKit)
+        Task {
+            await endAllActivities()
+            statusMessage = "Live Activity dismissed."
         }
         #endif
     }
@@ -110,6 +129,7 @@ final class LiveActivityManager: ObservableObject {
             for activity in Activity<PrayerActivityAttributes>.activities where !activity.content.state.isPreview {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
+            refreshActiveState()
             return
         }
 
@@ -154,6 +174,7 @@ final class LiveActivityManager: ObservableObject {
                 pushType: nil
             )
         }
+        refreshActiveState()
     }
 
     private func startPreviewAsync(prayerManager: PrayerManager, locationManager: LocationManager) async {
@@ -215,8 +236,10 @@ final class LiveActivityManager: ObservableObject {
                 content: ActivityContent(state: state, staleDate: dismissAt),
                 pushType: nil
             )
+            refreshActiveState()
             statusMessage = "Live Activity started for \(label) — lock your iPhone to preview."
         } catch {
+            refreshActiveState()
             statusMessage = "Could not start Live Activity: \(error.localizedDescription)"
         }
     }
@@ -225,6 +248,7 @@ final class LiveActivityManager: ObservableObject {
         for activity in Activity<PrayerActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
+        refreshActiveState()
     }
 
     // MARK: - Candidate Window Resolution

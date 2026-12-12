@@ -675,26 +675,44 @@ struct SettingsView: View {
                             .stroke(border, lineWidth: 1)
                     )
 
-                    // Compact "Preview on Lock Screen" Card
+                    // Compact "Preview on Lock Screen" / "Stop Live Activity Preview" Card
                     VStack(alignment: .leading, spacing: 10) {
-                        Button {
-                            liveActivityManager.startPreview(
-                                prayerManager: prayerManager,
-                                locationManager: locationManager
-                            )
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "lock.iphone")
-                                    .font(.subheadline.weight(.bold))
-                                Text("Preview on Lock Screen")
-                                    .font(.subheadline.weight(.bold))
+                        if liveActivityManager.hasActiveActivity {
+                            Button {
+                                liveActivityManager.stopPreview()
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.subheadline.weight(.bold))
+                                    Text("Stop Live Activity Preview")
+                                        .font(.subheadline.weight(.bold))
+                                }
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .buttonStyle(.plain)
+                        } else {
+                            Button {
+                                liveActivityManager.startPreview(
+                                    prayerManager: prayerManager,
+                                    locationManager: locationManager
+                                )
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "lock.iphone")
+                                        .font(.subheadline.weight(.bold))
+                                    Text("Preview on Lock Screen")
+                                        .font(.subheadline.weight(.bold))
+                                }
+                                .foregroundStyle(.black)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
 
                         if let status = liveActivityManager.statusMessage {
                             Text(status)
@@ -716,6 +734,9 @@ struct SettingsView: View {
                 }
                 .padding(20)
             }
+        }
+        .onAppear {
+            liveActivityManager.refreshActiveState()
         }
         .navigationTitle("Dynamic Island & Live Activity")
         .navigationBarTitleDisplayMode(.inline)

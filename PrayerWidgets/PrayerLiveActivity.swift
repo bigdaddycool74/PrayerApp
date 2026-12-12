@@ -175,17 +175,25 @@ struct PrayerLiveActivity: Widget {
                 }
             } compactLeading: {
                 // MARK: - Dynamic Island Compact Leading
-                Image(systemName: context.state.systemIcon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .padding(.leading, 2)
+                HStack(spacing: 4) {
+                    Image(systemName: context.state.systemIcon)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(accent)
+
+                    Text(Self.compactLabel(for: context.state.prayerName))
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(.leading, 2)
             } compactTrailing: {
                 // MARK: - Dynamic Island Compact Trailing
                 if now < intervalEnd {
                     Text(timerInterval: now...intervalEnd, countsDown: true)
                         .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(accent)
-                        .frame(maxWidth: 48, alignment: .trailing)
+                        .frame(maxWidth: 54, alignment: .trailing)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 } else {
@@ -211,6 +219,16 @@ struct PrayerLiveActivity: Widget {
             }
             .keylineTint(accent)
         }
+    }
+
+    private static func compactLabel(for prayerName: String) -> String {
+        if prayerName.localizedCaseInsensitiveContains("Iftar") {
+            return "Iftar"
+        }
+        if prayerName.localizedCaseInsensitiveContains("Suhoor") {
+            return "Suhoor"
+        }
+        return prayerName
     }
 }
 #endif
