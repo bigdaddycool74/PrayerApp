@@ -235,7 +235,6 @@ final class PrayerManager: ObservableObject {
     // MARK: - Private State
 
     private var isInitialized = false
-    private let storageKey = "prayer_completion_log_v1"
     private var coordinates = Coordinates(latitude: 45.5017, longitude: -73.5673)
     private var timerCancellable: AnyCancellable?
     private var foregroundCancellable: AnyCancellable?
@@ -255,14 +254,6 @@ final class PrayerManager: ObservableObject {
     private lazy var timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "h:mm a"
-        return formatter
-    }()
-
-    private lazy var dayKeyFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = gregorianCalendar
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }()
 
@@ -377,7 +368,7 @@ final class PrayerManager: ObservableObject {
     // MARK: - Prayer Completion Tracking (5 Daily Prayers — Past & Present Only)
 
     func dateKey(for date: Date) -> String {
-        dayKeyFormatter.string(from: date)
+        SharedPrayerCompletionStore.dateKey(for: date)
     }
 
     /// Returns true only if `item.slot` is one of the 5 obligatory prayers AND its scheduled timestamp
@@ -454,7 +445,7 @@ final class PrayerManager: ObservableObject {
     }
 
     private func loadCompletionLog() {
-        completedLog = SharedPrayerCompletionStore.loadLog()
+        completedLog = SharedPrayerCompletionStore.migrateLegacyIfNeeded()
     }
 
     private func saveCompletionLog() {

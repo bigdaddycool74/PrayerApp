@@ -322,6 +322,7 @@ struct SharedPrayerCompletionRecord: Codable, Equatable {
 /// between the main Prayer tab and interactive Home Screen widgets.
 enum SharedPrayerCompletionStore {
     private static let legacyStandardKey = "prayer_completion_log_v1"
+    private static let legacyMigratedFlagKey = "prayer_completion_legacy_migrated_v1"
     private static let recordKey = "shared_prayer_completion_record_v1"
     private static let sharedContainerFileName = "prayer_completion_log_v1.json"
     private static let ubiquitousKVStoreKey = "prayerapp.widget.completionRecord.v1.json"
@@ -330,6 +331,75 @@ enum SharedPrayerCompletionStore {
 
     static func dateKey(for date: Date) -> String {
         SharedPrayerCalculator.dayKeyString(for: date)
+    }
+
+    /// Normalizes any prayer slot key (e.g. "fajr" or "Fajr") to canonical obligatory rawValue.
+    static func canonicalSlotRawValue(_ raw: String) -> String? {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "fajr": return WidgetPrayerSlot.fajr.rawValue
+        case "dhuhr": return WidgetPrayerSlot.dhuhr.rawValue
+        case "asr": return WidgetPrayerSlot.asr.rawValue
+        case "maghrib": return WidgetPrayerSlot.maghrib.rawValue
+        case "isha": return WidgetPrayerSlot.isha.rawValue
+        default: return nil
+        }
+    }
+
+    /// One-time non-destructive migration that reads legacy `prayer_completion_log_v1` records from
+    /// `UserDefaults.standard` (and any App Group suites) and union-merges them into the shared
+    /// `SharedAppGroup` store without overwriting any newly logged prayers from today.
+    @discardableResult
+    static func migrateLegacyIfNeeded() -> [String: Set<String>] {
+        let existingShared = loadLog()
+        guard !UserDefaults.standard.bool(forKey: legacyMigratedFlagKey) else {
+            return existingShared
+        }
+
+        var legacyDictionaries: [[String: [String]]] = []
+        if let standardLegacy = UserDefaults.standard.dictionary(forKey: legacyStandardKey) as? [String: [String]],
+           !standardLegacy.isEmpty {
+            legacyDictionaries.append(standardLegacy)
+        }
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let suite = UserDefaults(suiteName: groupID),
+               let suiteLegacy = suite.dictionary(forKey: legacyStandardKey) as? [String: [String]],
+               !suiteLegacy.isEmpty {
+                legacyDictionaries.append(suiteLegacy)
+            }
+        }
+
+        var merged = existingShared
+        for legacyDict in legacyDictionaries {
+            for (dayKey, rawSlots) in legacyDict {
+                let normalized = rawSlots.compactMap(canonicalSlotRawValue)
+                guard !normalized.isEmpty else { continue }
+                var daySet = merged[dayKey] ?? []
+                daySet.formUnion(normalized)
+                merged[dayKey] = daySet
+            }
+        }
+
+        if merged != existingShared || (!merged.isEmpty && !hasSharedRecord()) {
+            saveLog(merged, reloadWidgets: true)
+        }
+
+        UserDefaults.standard.set(true, forKey: legacyMigratedFlagKey)
+        return merged
+    }
+
+    private static func hasSharedRecord() -> Bool {
+        for groupID in SharedAppGroup.candidateGroupIDs {
+            if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
+                let fileURL = containerURL.appendingPathComponent(sharedContainerFileName)
+                if FileManager.default.fileExists(atPath: fileURL.path) {
+                    return true
+                }
+            }
+            if let suite = UserDefaults(suiteName: groupID), suite.data(forKey: recordKey) != nil {
+                return true
+            }
+        }
+        return UserDefaults.standard.data(forKey: recordKey) != nil
     }
 
     static func loadLog() -> [String: Set<String>] {
@@ -376,16 +446,22 @@ enum SharedPrayerCompletionStore {
         if let latest = candidates.max(by: { $0.updatedAt < $1.updatedAt }) {
             var parsed: [String: Set<String>] = [:]
             for (k, v) in latest.log {
-                parsed[k] = Set(v)
+                let normalized = Set(v.compactMap(canonicalSlotRawValue))
+                if !normalized.isEmpty {
+                    parsed[k] = normalized
+                }
             }
             return parsed
         }
 
-        // Legacy fallback migration from standard UserDefaults dictionary
+        // Fallback if no shared record exists yet: read legacy standard dictionary without losing history
         if let raw = UserDefaults.standard.dictionary(forKey: legacyStandardKey) as? [String: [String]] {
             var parsed: [String: Set<String>] = [:]
             for (k, v) in raw {
-                parsed[k] = Set(v)
+                let normalized = Set(v.compactMap(canonicalSlotRawValue))
+                if !normalized.isEmpty {
+                    parsed[k] = normalized
+                }
             }
             return parsed
         }
@@ -396,7 +472,10 @@ enum SharedPrayerCompletionStore {
     static func saveLog(_ log: [String: Set<String>], reloadWidgets: Bool = true) {
         var serializable: [String: [String]] = [:]
         for (k, v) in log {
-            serializable[k] = Array(v)
+            let normalized = Array(Set(v.compactMap(canonicalSlotRawValue)))
+            if !normalized.isEmpty {
+                serializable[k] = normalized
+            }
         }
         let record = SharedPrayerCompletionRecord(log: serializable, updatedAt: Date())
         guard let encoded = try? JSONEncoder().encode(record) else { return }
@@ -409,7 +488,7 @@ enum SharedPrayerCompletionStore {
             }
         }
 
-        // Channel 2: App Group UserDefaults + standard fallback
+        // Channel 2: App Group UserDefaults + standard fallback (never overwrite legacyStandardKey!)
         for groupID in SharedAppGroup.candidateGroupIDs {
             if let suite = UserDefaults(suiteName: groupID) {
                 suite.set(encoded, forKey: recordKey)
@@ -417,7 +496,6 @@ enum SharedPrayerCompletionStore {
             }
         }
         UserDefaults.standard.set(encoded, forKey: recordKey)
-        UserDefaults.standard.set(serializable, forKey: legacyStandardKey)
         UserDefaults.standard.synchronize()
 
         // Channel 3: NSUbiquitousKeyValueStore.default
@@ -444,15 +522,16 @@ enum SharedPrayerCompletionStore {
 
     @discardableResult
     static func toggle(slotRawValue: String, for date: Date = Date(), reloadWidgets: Bool = true) -> Bool {
+        guard let canonical = canonicalSlotRawValue(slotRawValue) else { return false }
         let key = dateKey(for: date)
         var log = loadLog()
         var set = log[key] ?? []
         let nowCompleted: Bool
-        if set.contains(slotRawValue) {
-            set.remove(slotRawValue)
+        if set.contains(canonical) {
+            set.remove(canonical)
             nowCompleted = false
         } else {
-            set.insert(slotRawValue)
+            set.insert(canonical)
             nowCompleted = true
         }
         log[key] = set
