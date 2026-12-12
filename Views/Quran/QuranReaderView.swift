@@ -1662,7 +1662,8 @@ struct QuranReaderView: View {
 
     @State private var currentSurahNumber: Int
     /// Night Parchment (#14120E) vs. pure OLED black reading background (dark mode only).
-    @AppStorage("quranReader.nightParchment") private var useNightParchment: Bool = false    @State private var currentVisibleAyah: Int
+    @AppStorage("quranReader.nightParchment") private var useNightParchment: Bool = false
+    @State private var currentVisibleAyah: Int
     @State private var anchorSurahNumber: Int
     @State private var anchorAyahNumber: Int
     @State private var initialScrollFraction: Double
