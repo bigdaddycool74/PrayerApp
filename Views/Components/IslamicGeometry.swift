@@ -93,8 +93,8 @@ struct SurahCartoucheHeader: View {
                 .overlay(CartoucheShape().stroke(gold.opacity(0.55), lineWidth: 1))
                 .overlay(
                     CartoucheShape()
-                        .inset(by: 3)
                         .stroke(gold.opacity(0.22), lineWidth: 0.6)
+                        .padding(3)
                 )
 
             IslamicGeometricDivider(color: gold)
