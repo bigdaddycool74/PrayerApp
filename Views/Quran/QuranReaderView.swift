@@ -1847,9 +1847,31 @@ struct QuranReaderView: View {
     @State private var isShowingSurahJumpSheet: Bool = false
     @State private var isShowingJuzJumpSheet: Bool = false
     @State private var isShowingSajdahGuideSheet: Bool = false
+    @State private var isShowingTypographySheet: Bool = false
     @State private var quickJumpTab: Int = 0 // 0 = Juz (1-30), 1 = Page (1-604)
     @State private var quickJumpPageText: String = ""
     @State private var surahJumpSearch: String = ""
+
+    @AppStorage("quranArabicFontScale") private var arabicFontScaleRaw: String = "M"
+    @AppStorage("quranShowTranslation") private var showEnglishTranslation: Bool = true
+
+    private enum ReaderArabicFontScale: String, CaseIterable, Identifiable {
+        case s = "S"
+        case m = "M"
+        case l = "L"
+        case xl = "XL"
+
+        var id: String { rawValue }
+
+        var pointSize: Double {
+            switch self {
+            case .s: return 24.0
+            case .m: return 28.0
+            case .l: return 32.0
+            case .xl: return 36.0
+            }
+        }
+    }
     @State private var bookmarkNoteDraft: String = ""
     @State private var isShowingAddBookmarkAlert: Bool = false
 
@@ -2246,6 +2268,20 @@ struct QuranReaderView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $isShowingTypographySheet) {
+            readerTypographySheet
+                .presentationDetents([.height(255)])
+                .presentationDragIndicator(.visible)
+        }
+        .onChange(of: arabicFontScaleRaw) { _, newRaw in
+            if let scale = ReaderArabicFontScale(rawValue: newRaw) {
+                quranManager.fontSize = scale.pointSize
+                draftFontSize = scale.pointSize
+            }
+        }
+        .onChange(of: showEnglishTranslation) { _, show in
+            applyTranslationVisibility(show)
+        }
         .sheet(isPresented: $isShowingPaceSheet) {
             customScrollPaceSheet
                 .presentationDetents([.height(320)])
@@ -2374,6 +2410,21 @@ struct QuranReaderView: View {
             }
 
             Spacer()
+
+            // Compact Aa Typography Settings Button (Arabic S/M/L/XL + Translation Toggle)
+            Button {
+                showEnglishTranslation = quranManager.showTranslation
+                isShowingTypographySheet = true
+            } label: {
+                Image(systemName: "textformat.size")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(primaryText)
+                    .frame(width: 30, height: 30)
+                    .background(primaryText.opacity(0.06), in: Circle())
+                    .overlay(Circle().stroke(border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Reader Typography Settings")
 
             // Reader background toggle: OLED Black <-> Night Parchment (dark mode only)
             if isDark {
@@ -3697,6 +3748,126 @@ struct QuranReaderView: View {
                     Button("Close") { isShowingJuzJumpSheet = false }
                 }
             }
+        }
+    }
+
+    private func applyTranslationVisibility(_ show: Bool) {
+        if show {
+            switch quranManager.translationDisplayMode {
+            case .none:
+                quranManager.translationDisplayMode = .translationOnly
+            case .transliterationOnly:
+                quranManager.translationDisplayMode = .both
+            case .translationOnly, .both:
+                break
+            }
+        } else {
+            switch quranManager.translationDisplayMode {
+            case .both:
+                quranManager.translationDisplayMode = .transliterationOnly
+            case .translationOnly:
+                quranManager.translationDisplayMode = .none
+            case .none, .transliterationOnly:
+                break
+            }
+        }
+    }
+
+    private var readerTypographySheet: some View {
+        let bg = themeManager.backgroundColor(systemScheme: systemScheme)
+        let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
+        let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
+        let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
+        let border = themeManager.subtleBorderColor(systemScheme: systemScheme)
+        let accent = themeManager.accentColor
+        let activeScale = ReaderArabicFontScale(rawValue: arabicFontScaleRaw) ?? .m
+
+        return ZStack {
+            bg.ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("Reader Typography")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(primaryText)
+                    Spacer()
+                    Button {
+                        isShowingTypographySheet = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(secondaryText)
+                            .frame(width: 28, height: 28)
+                            .background(card, in: Circle())
+                            .overlay(Circle().stroke(border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Arabic Text Size (S / M / L / XL)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Arabic Text Size")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(primaryText)
+                        Spacer()
+                        Text("\(Int(activeScale.pointSize)) pt")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(accent)
+                    }
+
+                    HStack(spacing: 8) {
+                        ForEach(ReaderArabicFontScale.allCases) { scale in
+                            let isSelected = scale == activeScale
+                            Button {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    arabicFontScaleRaw = scale.rawValue
+                                    quranManager.fontSize = scale.pointSize
+                                    draftFontSize = scale.pointSize
+                                }
+                            } label: {
+                                Text(scale.rawValue)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(isSelected ? .black : primaryText)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(
+                                        isSelected ? accent : card,
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(isSelected ? .clear : border, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                // Show English Translation Toggle
+                Toggle(isOn: $showEnglishTranslation) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Show English Translation")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(primaryText)
+                        Text("Hide for clean, continuous Arabic Mushaf script")
+                            .font(.caption2)
+                            .foregroundStyle(secondaryText)
+                    }
+                }
+                .tint(accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(border, lineWidth: 1)
+                )
+
+                Spacer(minLength: 0)
+            }
+            .padding(20)
         }
     }
 
