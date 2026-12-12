@@ -39,6 +39,12 @@ struct PrayerWidgetEntryView: View {
     var body: some View {
         Group {
             switch family {
+            case .accessoryRectangular:
+                AccessoryRectangularPrayerView(entry: entry)
+            case .accessoryCircular:
+                AccessoryCircularPrayerView(entry: entry)
+            case .accessoryInline:
+                AccessoryInlinePrayerView(entry: entry)
             case .systemMedium:
                 MediumPrayerWidgetView(
                     entry: entry,
@@ -60,16 +66,101 @@ struct PrayerWidgetEntryView: View {
             }
         }
         .containerBackground(for: .widget) {
-            ZStack {
-                surfaceBase
-                RadialGradient(
-                    colors: [accent.opacity(isDark ? 0.18 : 0.12), .clear],
-                    center: .topTrailing,
-                    startRadius: 8,
-                    endRadius: family == .systemMedium ? 260 : 170
-                )
+            if isAccessoryFamily {
+                Color.clear
+            } else {
+                ZStack {
+                    surfaceBase
+                    RadialGradient(
+                        colors: [accent.opacity(isDark ? 0.18 : 0.12), .clear],
+                        center: .topTrailing,
+                        startRadius: 8,
+                        endRadius: family == .systemMedium ? 260 : 170
+                    )
+                }
             }
         }
+    }
+
+    private var isAccessoryFamily: Bool {
+        switch family {
+        case .accessoryRectangular, .accessoryCircular, .accessoryInline: return true
+        default: return false
+        }
+    }
+}
+
+// MARK: - Lock Screen Accessories
+
+/// Next prayer name, time and a live system countdown.
+private struct AccessoryRectangularPrayerView: View {
+    let entry: PrayerWidgetEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Image(systemName: entry.nextPrayer.systemIcon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .widgetAccentable()
+                Text(entry.nextPrayer.displayName)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .widgetAccentable()
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Text(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                    .lineLimit(1)
+            }
+
+            HStack(spacing: 4) {
+                Text("in")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text(entry.nextPrayerTime, style: .timer)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+
+            Text(entry.cityName)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Elapsed progress ring through the current prayer window.
+private struct AccessoryCircularPrayerView: View {
+    let entry: PrayerWidgetEntry
+
+    var body: some View {
+        let start = min(entry.currentWindowStart, entry.nextPrayerTime.addingTimeInterval(-1))
+        ProgressView(
+            timerInterval: start...entry.nextPrayerTime,
+            countsDown: false,
+            label: { EmptyView() },
+            currentValueLabel: {
+                VStack(spacing: 0) {
+                    Image(systemName: entry.currentPrayer.systemIcon)
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(String(entry.currentPrayer.displayName.prefix(3)).uppercased())
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                }
+            }
+        )
+        .progressViewStyle(.circular)
+        .widgetAccentable()
+    }
+}
+
+/// `Asr • 3:45 PM`
+private struct AccessoryInlinePrayerView: View {
+    let entry: PrayerWidgetEntry
+
+    var body: some View {
+        Text("\(entry.nextPrayer.displayName) • \(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime))")
     }
 }
 

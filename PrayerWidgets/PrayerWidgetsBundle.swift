@@ -10,7 +10,13 @@ struct PrayerTimesWidget: Widget {
         }
         .configurationDisplayName("Prayer Times")
         .description("View today's prayer schedule, Hijri date, and live countdown.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([
+            .systemSmall,
+            .systemMedium,
+            .accessoryRectangular,
+            .accessoryCircular,
+            .accessoryInline
+        ])
         .contentMarginsDisabled()
     }
 }

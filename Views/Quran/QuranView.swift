@@ -167,6 +167,8 @@ struct QuranView: View {
                             LazyVStack(spacing: 8) {
                                 switch activeSegment {
                                 case .surahs:
+                                    surahListHeader(primaryText: primaryText, secondaryText: secondaryText)
+
                                     ForEach(filteredSurahs) { surah in
                                         surahRow(
                                             surah: surah,
@@ -348,6 +350,20 @@ struct QuranView: View {
         )
     }
 
+    // MARK: - Editorial Surah Header (geometric cartouche)
+
+    private func surahListHeader(primaryText: Color, secondaryText: Color) -> some View {
+        let playing = audioManager.currentSurahNumber.flatMap { quranManager.surah(number: $0) }
+        return SurahCartoucheHeader(
+            arabicTitle: playing?.arabicName ?? "القرآن الكريم",
+            subtitle: playing.map { "NOW RECITING • \($0.englishName.uppercased())" } ?? "114 SURAHS",
+            textColor: primaryText,
+            secondaryColor: secondaryText
+        )
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+    }
+
     // MARK: - Surah List Row
 
     private func surahRow(
@@ -470,6 +486,7 @@ struct QuranView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
+        .activeVerseSpotlight(isPlayingThis)
         .background(card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)

@@ -46,10 +46,30 @@
       border: 1px solid var(--app-border);
       transition: background 0.25s ease, border-color 0.25s ease;
     }
+    /* Hero card: always-dark sky-phase gradient (fixed light text, independent of day/night theme) */
     .hero-card {
-      background: radial-gradient(circle at 90% 10%, rgba(var(--app-accent-rgb), 0.20), transparent 65%), var(--app-card);
-      border: 1px solid var(--app-border);
+      --sky-a: #13171D; --sky-b: #13171D; --orb: #FFE9B0;
+      background: linear-gradient(135deg, var(--sky-a), var(--sky-b));
+      border: 1px solid rgba(255,255,255,0.10);
+      color: #fff;
+      transition: background 0.6s ease;
+      position: relative;
+      overflow: hidden;
     }
+    .hero-card .hero-muted { color: rgba(255,255,255,0.62); }
+    .sky-fajr    { --sky-a: #0A0D24; --sky-b: #1A1742; --orb: #CCD9FF; }
+    .sky-sunrise { --sky-a: #14171F; --sky-b: #4F381A; --orb: #FFC761; }
+    .sky-dhuhr   { --sky-a: #0F1214; --sky-b: #212429; --orb: #FFEBB3; }
+    .sky-asr     { --sky-a: #121212; --sky-b: #292420; --orb: #FFD685; }
+    .sky-maghrib { --sky-a: #2B0F26; --sky-b: #5C2E17; --orb: #FF9E57; }
+    .sky-isha    { --sky-a: #03050D; --sky-b: #0A1229; --orb: #CCD9FF; }
+    .solar-arc { display: block; width: 100%; height: 38px; overflow: visible; }
+    .phase-btn { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.8); font-weight: 600; transition: all .15s; }
+    .phase-btn.active { background: #E5E7EB; color: #000; border-color: transparent; }
+    .halo-lock { box-shadow: 0 0 30px rgba(46,199,128,0.55), 0 0 56px rgba(237,199,107,0.35) !important;
+      border-color: #2EC780 !important; }
+    @keyframes hapticPulse { 0%{transform:scale(1)} 30%{transform:scale(1.025)} 60%{transform:scale(0.99)} 100%{transform:scale(1)} }
+    .haptic-pulse { animation: hapticPulse .32s ease-out; }
     .tab-bar {
       background: var(--app-tab);
       border-top: 1px solid var(--app-border);
@@ -95,6 +115,19 @@
       <span>ðŸ”Š</span>
       <span id="simulateAlertBtnLabel">Simulate Prayer Alert</span>
     </button>
+    <span class="text-white/20">|</span>
+    <span class="text-white/50 uppercase tracking-wider">Sky</span>
+    <div id="phaseSwitcher" class="flex items-center gap-1">
+      <button class="phase-btn active" data-phase="auto">Auto</button>
+      <button class="phase-btn" data-phase="fajr">Fajr</button>
+      <button class="phase-btn" data-phase="sunrise">Sunrise</button>
+      <button class="phase-btn" data-phase="dhuhr">Dhuhr</button>
+      <button class="phase-btn" data-phase="asr">Asr</button>
+      <button class="phase-btn" data-phase="maghrib">Maghrib</button>
+      <button class="phase-btn" data-phase="isha">Isha</button>
+    </div>
+    <span class="text-white/20">|</span>
+    <span id="overflowCheck" class="font-mono text-[#5CD6A6]">Overflow: --</span>
     <button id="stopAudioBtn" class="hidden bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-400/30 font-semibold px-3 py-1.5 rounded-full transition flex items-center gap-1">
       <span>â¹</span>
       <span id="audioTimerText">Stop Adhan (0:29)</span>
@@ -145,11 +178,11 @@
     <!-- ==================== TAB 1: PRAYER VIEW (SINGLE-SCREEN NO-SCROLL LAYOUT) ==================== -->
     <div id="prayerTabContent" class="flex-1 overflow-hidden px-5 pt-2 pb-2 flex flex-col justify-between">
       <!-- Compact Top Hero Card: Current Prayer Name on Left + Location Pill on Right -->
-      <div class="hero-card rounded-[22px] px-4 py-3.5 space-y-2.5">
+      <div id="heroCard" class="hero-card sky-dhuhr rounded-[22px] px-4 py-3.5">
         <div class="flex items-center justify-between">
           <h1 id="heroPrayerTitle" class="text-3xl font-bold tracking-tight">Dhuhr</h1>
 
-          <div class="flex items-center gap-1.5 px-3 py-1 rounded-full border" style="background: rgba(255,255,255,0.05); border-color: var(--app-border)">
+          <div class="flex items-center gap-1.5 px-3 py-1 rounded-full border" style="background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.10)">
             <svg class="w-3.5 h-3.5" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"/>
             </svg>
@@ -157,21 +190,20 @@
           </div>
         </div>
 
-        <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--app-border)">
-          <div class="h-full rounded-full transition-all duration-300" style="width: 42%; background: var(--app-accent)"></div>
-        </div>
+        <!-- Compact 38px solar horizon curve (replaces the flat progress bar) -->
+        <svg id="solarArc" class="solar-arc" style="margin-top:-8px; margin-bottom:2px" viewBox="0 0 349 38" preserveAspectRatio="none"></svg>
 
         <div class="flex items-center justify-between text-xs">
           <div class="flex items-center gap-1.5">
             <svg class="w-4 h-4" style="color: var(--app-accent)" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clip-rule="evenodd"/>
             </svg>
-            <span style="color: var(--app-muted)">Next:</span>
+            <span class="hero-muted">Next:</span>
             <span id="nextPrayerName" class="font-semibold">Asr</span>
-            <span style="color: var(--app-muted)">in</span>
+            <span class="hero-muted">in</span>
             <span id="nextCountdownText" class="font-semibold" style="color: var(--app-accent)">2h 14m</span>
           </div>
-          <span id="nextPrayerTimestamp" class="text-xs font-mono" style="color: var(--app-muted)">2:15 PM</span>
+          <span id="nextPrayerTimestamp" class="text-xs font-mono hero-muted">2:15 PM</span>
         </div>
       </div>
 
@@ -306,9 +338,10 @@
       <div class="relative flex items-center justify-center my-auto">
         <div class="absolute -top-3 w-1.5 h-5 rounded-full z-20" style="background: var(--app-accent)"></div>
 
-        <div id="outerHalo" class="w-[276px] h-[276px] rounded-full border-2 flex items-center justify-center transition-all" style="border-color: var(--app-accent)">
+        <div id="outerHalo" class="w-[276px] h-[276px] rounded-full border-2 flex items-center justify-center transition-all duration-300" style="border-color: var(--app-accent)">
           <div class="app-card w-[260px] h-[260px] rounded-full relative flex items-center justify-center">
             <div id="compassRose" class="compass-ring w-full h-full rounded-full relative">
+              <svg id="dialGeometry" class="absolute inset-0 pointer-events-none" viewBox="0 0 260 260"></svg>
               <span class="absolute top-3 left-1/2 -translate-x-1/2 text-xs font-extrabold text-red-500">N</span>
               <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">E</span>
               <span class="absolute bottom-3 left-1/2 -translate-x-1/2 text-xs font-bold opacity-70">S</span>
@@ -350,6 +383,7 @@
           <span id="headingValueLabel" class="font-mono font-semibold" style="color: var(--app-accent)">58Â°</span>
         </div>
         <input id="headingSlider" type="range" min="0" max="360" value="58" class="w-full cursor-pointer" style="accent-color: var(--app-accent)" />
+        <button id="snapQiblaBtn" class="w-full text-xs font-bold py-1.5 rounded-full border transition active:scale-95" style="border-color: var(--app-border); color: var(--app-accent)">Snap to Qibla (0&deg; offset)</button>
       </div>
     </div>
 
@@ -1067,6 +1101,111 @@
       });
     });
 
+    // ==================== SKY PHASE + SOLAR HORIZON ARC ====================
+    const SKY_PHASES = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
+    const SKY_ORB = { fajr: '#CCD9FF', sunrise: '#FFC761', dhuhr: '#FFEBB3', asr: '#FFD685', maghrib: '#FF9E57', isha: '#CCD9FF' };
+    let skyPhaseOverride = 'auto';
+
+    function arcPoint(t, w) {
+      const edge = 8, rise = 24, baseY = 32;
+      return { x: edge + (w - edge * 2) * t, y: baseY - rise * 4 * t * (1 - t) };
+    }
+
+    function renderSolarArc(phaseIdx, progress) {
+      const svg = document.getElementById('solarArc');
+      const w = 349;
+      const tick = i => 0.04 + 0.92 * i / 5;
+      const start = tick(phaseIdx);
+      const end = phaseIdx < 5 ? tick(phaseIdx + 1) : 1.0;
+      const orbT = start + (end - start) * Math.min(1, Math.max(0, progress));
+      const pts = (t0, t1, n) => Array.from({ length: n + 1 }, (_, k) => {
+        const p = arcPoint(t0 + (t1 - t0) * k / n, w); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+      }).join(' ');
+      const orb = arcPoint(orbT, w);
+      const orbColor = SKY_ORB[SKY_PHASES[phaseIdx]];
+      let ticks = '';
+      for (let i = 0; i < 6; i++) {
+        const t = tick(i), p = arcPoint(t, w), passed = t <= orbT;
+        const len = i === phaseIdx ? 8 : 5;
+        ticks += `<line x1="${p.x}" y1="${p.y + 1}" x2="${p.x}" y2="${p.y + 1 + len}" stroke="${passed ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.35)'}" stroke-width="1.4" stroke-linecap="round"/>`;
+      }
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="arcElapsed" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.25"/><stop offset="1" stop-color="#fff" stop-opacity="0.9"/></linearGradient>
+          <radialGradient id="orbGlow"><stop offset="0" stop-color="${orbColor}" stop-opacity="0.55"/><stop offset="1" stop-color="${orbColor}" stop-opacity="0"/></radialGradient>
+        </defs>
+        <line x1="0" y1="35" x2="${w}" y2="35" stroke="rgba(255,255,255,0.12)" stroke-width="0.5"/>
+        <polyline points="${pts(0, 1, 48)}" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1" stroke-dasharray="2 3" stroke-linecap="round"/>
+        <polyline points="${pts(0, orbT, Math.max(2, Math.round(48 * orbT)))}" fill="none" stroke="url(#arcElapsed)" stroke-width="1.6" stroke-linecap="round"/>
+        ${ticks}
+        <circle cx="${orb.x}" cy="${orb.y}" r="12" fill="url(#orbGlow)"/>
+        <circle cx="${orb.x}" cy="${orb.y}" r="4.5" fill="${orbColor}" style="filter: drop-shadow(0 0 5px ${orbColor})"/>`;
+    }
+
+    function applySkyPhase(autoIdx, autoProgress) {
+      const idx = skyPhaseOverride === 'auto' ? autoIdx : SKY_PHASES.indexOf(skyPhaseOverride);
+      const progress = skyPhaseOverride === 'auto' ? autoProgress : 0.5;
+      const hero = document.getElementById('heroCard');
+      hero.className = hero.className.replace(/\bsky-\w+\b/g, '').trim() + ' sky-' + SKY_PHASES[idx];
+      renderSolarArc(idx, progress);
+      return idx;
+    }
+
+    function checkSingleScreenFit() {
+      const tab = document.getElementById('prayerTabContent');
+      const bar = document.querySelector('.tab-bar');
+      if (!tab || tab.classList.contains('hidden') || !bar) return;
+      const lastCard = tab.lastElementChild.getBoundingClientRect();
+      const barTop = bar.getBoundingClientRect().top;
+      const gap = Math.round(barTop - lastCard.bottom);
+      const overflow = Math.max(0, tab.scrollHeight - tab.clientHeight);
+      const el = document.getElementById('overflowCheck');
+      const ok = overflow === 0 && gap >= 0;
+      el.textContent = `Overflow: ${overflow}px \u2022 gap above tab bar: ${gap}px ${ok ? '\u2713' : '\u2717'}`;
+      el.style.color = ok ? '#5CD6A6' : '#F87171';
+    }
+
+    document.getElementById('phaseSwitcher').addEventListener('click', e => {
+      const b = e.target.closest('.phase-btn'); if (!b) return;
+      skyPhaseOverride = b.dataset.phase;
+      document.querySelectorAll('.phase-btn').forEach(x => x.classList.toggle('active', x === b));
+      renderAll();
+    });
+
+    // ---- Qibla dial geometry: fine degree ticks + Rub el Hizb octagram ----
+    function renderDialGeometry() {
+      const svg = document.getElementById('dialGeometry');
+      const c = 130; let out = '';
+      const polar = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [c + r * Math.cos(a), c + r * Math.sin(a)]; };
+      for (let i = 0; i < 180; i++) {
+        if ((i * 2) % 6 === 0) continue;
+        const [x1, y1] = polar(i * 2, 124), [x2, y2] = polar(i * 2, 128);
+        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-opacity="0.16" stroke-width="0.6"/>`;
+      }
+      for (let i = 0; i < 72; i++) {
+        const major = i % 6 === 0;
+        const [x1, y1] = polar(i * 5, major ? 92 : 95), [x2, y2] = polar(i * 5, 99);
+        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-opacity="${major ? 0.3 : 0.14}" stroke-width="${major ? 1 : 0.6}"/>`;
+      }
+      const r = 88, side = r * 1.4142;
+      out += `<rect x="${c - side / 2}" y="${c - side / 2}" width="${side}" height="${side}" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="0.8"/>`;
+      out += `<rect x="${c - side / 2}" y="${c - side / 2}" width="${side}" height="${side}" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="0.8" transform="rotate(45 ${c} ${c})"/>`;
+      out += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="0.8"/>`;
+      out += `<circle cx="${c}" cy="${c}" r="${r * 0.54}" fill="none" stroke="#EDC76B" stroke-opacity="0.12" stroke-width="0.8" stroke-dasharray="1.5 3"/>`;
+      svg.innerHTML = out;
+    }
+    renderDialGeometry();
+
+    let lastAligned = false, lastHapticAt = 0;
+    function fireHapticPulse() {
+      const now = Date.now();
+      if (now - lastHapticAt < 1200) return; // debounce
+      lastHapticAt = now;
+      const f = document.getElementById('phoneFrame');
+      f.classList.remove('haptic-pulse'); void f.offsetWidth; f.classList.add('haptic-pulse');
+      if (navigator.vibrate) navigator.vibrate(18);
+    }
+
     function renderAll() {
       const now = new Date();
       const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + selectedOffsetDays, 12, 0, 0);
@@ -1105,7 +1244,12 @@
       const hrs = Math.floor(diffMs / 3600000);
       const mins = Math.floor((diffMs % 3600000) / 60000);
 
-      document.getElementById('heroPrayerTitle').textContent = activePrayer.name;
+      const prevBoundary = todaySchedule[activeIndex].time > now
+        ? new Date(todaySchedule[activeIndex].time.getTime() - 86400000)
+        : todaySchedule[activeIndex].time;
+      const windowProgress = Math.min(1, Math.max(0, (now - prevBoundary) / Math.max(1, nextTime - prevBoundary)));
+      const shownIdx = applySkyPhase(activeIndex, windowProgress);
+      document.getElementById('heroPrayerTitle').textContent = skyPhaseOverride === 'auto' ? activePrayer.name : todaySchedule[shownIdx].name;
       document.getElementById('nextPrayerName').textContent = nextPrayer.name;
       document.getElementById('nextCountdownText').textContent = `${hrs}h ${String(mins).padStart(2, '0')}m`;
       document.getElementById('nextPrayerTimestamp').textContent = formatShortTime(nextTime);
@@ -1202,19 +1346,25 @@
       document.getElementById('compassRose').style.transform = `rotate(${-currentHeading}deg)`;
 
       const delta = Math.abs(((qibla - currentHeading + 540) % 360) - 180);
-      const aligned = delta <= 4;
+      const aligned = delta <= 2;
+      if (aligned && !lastAligned) fireHapticPulse();
+      lastAligned = aligned;
       const outerHalo = document.getElementById('outerHalo');
       const statusText = document.getElementById('alignmentStatusText');
 
       if (aligned) {
-        outerHalo.style.borderColor = accentHex;
-        outerHalo.style.boxShadow = `0 0 36px rgba(${accentRgb}, 0.45)`;
+        outerHalo.classList.add('halo-lock');
+        outerHalo.style.borderColor = '#2EC780';
+        outerHalo.style.boxShadow = '';
         statusText.textContent = "Aligned with the Kaaba in Mecca";
       } else {
+        outerHalo.classList.remove('halo-lock');
         outerHalo.style.borderColor = "var(--app-border)";
         outerHalo.style.boxShadow = "none";
         statusText.textContent = `Rotate toward ${roundedQibla}Â° ${cardinal} (Heading: ${Math.round(currentHeading)}Â°)`;
       }
+
+      checkSingleScreenFit();
 
       ['prayer', 'qibla', 'settings'].forEach(t => {
         const btn = document.getElementById('bottomTab' + t.charAt(0).toUpperCase() + t.slice(1));
@@ -1702,6 +1852,11 @@
     }
 
     document.getElementById('bottomTabPrayer').addEventListener('click', () => switchTab('prayer'));
+    document.getElementById('snapQiblaBtn').addEventListener('click', () => {
+      currentHeading = Math.round(calculateGreatCircleQibla(currentLat, currentLon));
+      document.getElementById('headingSlider').value = currentHeading;
+      renderAll();
+    });
     document.getElementById('bottomTabQibla').addEventListener('click', () => switchTab('qibla'));
     document.getElementById('bottomTabSettings').addEventListener('click', () => switchTab('settings'));
 

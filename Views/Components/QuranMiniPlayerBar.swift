@@ -91,6 +91,7 @@ struct QuranMiniPlayerBar: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
             }
+            .activeVerseSpotlight(audioManager.isPlaying, cornerRadius: 18)
             .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct QiblaView: View {
     @EnvironmentObject private var locationManager: LocationManager
@@ -15,8 +16,33 @@ struct QiblaView: View {
         locationManager.qiblaBearing
     }
 
+    /// Precision lock window: within ±2° of the Kaaba bearing.
+    private static let lockToleranceDegrees: Double = 2.0
+    private static let hapticDebounce: TimeInterval = 1.2
+
     private var isAligned: Bool {
-        locationManager.isAlignedWithQibla
+        abs(locationManager.angularDeltaToQibla) <= Self.lockToleranceDegrees
+    }
+
+    private let emerald = Color(red: 0.16, green: 0.78, blue: 0.50)
+
+    /// Continuous (unwrapped) heading so the dial never spins the long way around at 0°/360°.
+    @State private var displayHeading: Double = 0
+    @State private var lastHapticDate: Date = .distantPast
+    private let hapticGenerator = UIImpactFeedbackGenerator(style: .medium)
+
+    private func unwrap(_ newHeading: Double) {
+        var delta = (newHeading - displayHeading).truncatingRemainder(dividingBy: 360)
+        if delta > 180 { delta -= 360 }
+        if delta < -180 { delta += 360 }
+        displayHeading += delta
+    }
+
+    private func fireLockHaptic() {
+        let now = Date()
+        guard now.timeIntervalSince(lastHapticDate) >= Self.hapticDebounce else { return }
+        lastHapticDate = now
+        hapticGenerator.impactOccurred(intensity: 0.9)
     }
 
     var body: some View {
@@ -55,7 +81,17 @@ struct QiblaView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
         }
-        .sensoryFeedback(.impact(weight: .medium, intensity: 0.9), trigger: isAligned)
+        .onAppear {
+            displayHeading = activeHeading
+            hapticGenerator.prepare()
+        }
+        .onChange(of: activeHeading) { _, newValue in
+            unwrap(newValue)
+        }
+        .onChange(of: isAligned) { _, aligned in
+            if aligned { fireLockHaptic() } else { hapticGenerator.prepare() }
+        }
+        .animation(.easeInOut(duration: 0.35), value: isAligned)
     }
 
     // MARK: - Top Header
@@ -87,13 +123,26 @@ struct QiblaView: View {
 
     private func compassDial(bg: Color, card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
         ZStack {
+            // Soft emerald-gold outer halo when locked on the Kaaba
             Circle()
                 .stroke(
-                    isAligned ? accent.opacity(0.8) : border,
+                    AngularGradient(
+                        colors: [emerald, goldAccent, emerald, goldAccent, emerald],
+                        center: .center
+                    ),
+                    lineWidth: 6
+                )
+                .frame(width: 304, height: 304)
+                .blur(radius: 10)
+                .opacity(isAligned ? 0.85 : 0)
+
+            Circle()
+                .stroke(
+                    isAligned ? emerald.opacity(0.9) : border,
                     lineWidth: isAligned ? 3 : 1.5
                 )
                 .frame(width: 300, height: 300)
-                .shadow(color: isAligned ? accent.opacity(0.5) : .clear, radius: 24)
+                .shadow(color: isAligned ? goldAccent.opacity(0.45) : .clear, radius: 18)
 
             Circle()
                 .fill(card)
@@ -109,6 +158,10 @@ struct QiblaView: View {
             .frame(width: 300, height: 300)
 
             ZStack {
+                // Rub el Hizb octagram + fine concentric degree rings
+                rubElHizbLinework(color: primaryText)
+                fineDegreeTicks(color: primaryText)
+
                 ForEach(0..<60, id: \.self) { index in
                     let angle = Double(index) * 6.0
                     let isCardinal = index % 15 == 0
@@ -136,8 +189,8 @@ struct QiblaView: View {
                 qiblaNeedle(accent: accent)
                     .rotationEffect(.degrees(qiblaBearing))
             }
-            .rotationEffect(.degrees(-activeHeading))
-            .animation(.interpolatingSpring(stiffness: 120, damping: 18), value: activeHeading)
+            .rotationEffect(.degrees(-displayHeading))
+            .animation(.interpolatingSpring(stiffness: 120, damping: 18), value: displayHeading)
 
             ZStack {
                 Circle()
@@ -160,6 +213,55 @@ struct QiblaView: View {
                 }
             }
         }
+    }
+
+    /// Rub el Hizb: two overlapping squares (an eight-pointed star) with a ring and inner octagon.
+    private func rubElHizbLinework(color: Color) -> some View {
+        let radius: CGFloat = 96
+        return ZStack {
+            ForEach(0..<2, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                    .stroke(color.opacity(0.10), lineWidth: 0.8)
+                    .frame(width: radius * 1.4142, height: radius * 1.4142)
+                    .rotationEffect(.degrees(i == 0 ? 0 : 45))
+            }
+            Circle()
+                .stroke(color.opacity(0.08), lineWidth: 0.8)
+                .frame(width: radius * 2, height: radius * 2)
+            Circle()
+                .stroke(color.opacity(0.07), lineWidth: 0.8)
+                .frame(width: radius * 1.08, height: radius * 1.08)
+            Circle()
+                .stroke(goldAccent.opacity(0.10), style: StrokeStyle(lineWidth: 0.8, dash: [1.5, 3]))
+                .frame(width: radius * 1.5, height: radius * 1.5)
+        }
+    }
+
+    /// Fine 2° ticks hugging the rim plus a concentric inner ring of 5° ticks with 30° numerals.
+    private func fineDegreeTicks(color: Color) -> some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+
+            func tick(deg: Double, inner: CGFloat, outer: CGFloat, width: CGFloat, opacity: Double) {
+                let a = (deg - 90) * .pi / 180
+                var path = Path()
+                path.move(to: CGPoint(x: center.x + inner * CGFloat(cos(a)), y: center.y + inner * CGFloat(sin(a))))
+                path.addLine(to: CGPoint(x: center.x + outer * CGFloat(cos(a)), y: center.y + outer * CGFloat(sin(a))))
+                context.stroke(path, with: .color(color.opacity(opacity)), lineWidth: width)
+            }
+
+            // Outer rim: every 2° (skipping the 6° ticks drawn by the main ring)
+            for i in 0..<180 where (i * 2) % 6 != 0 {
+                tick(deg: Double(i * 2), inner: 136, outer: 140, width: 0.6, opacity: 0.16)
+            }
+            // Inner concentric ring: every 5°
+            for i in 0..<72 {
+                let major = i % 6 == 0
+                tick(deg: Double(i * 5), inner: major ? 100 : 103, outer: 107, width: major ? 1.0 : 0.6, opacity: major ? 0.30 : 0.14)
+            }
+        }
+        .frame(width: 284, height: 284)
+        .allowsHitTesting(false)
     }
 
     private func cardinalLabel(_ title: String, angle: Double, color: Color) -> some View {

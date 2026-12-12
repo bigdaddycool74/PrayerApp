@@ -35,7 +35,7 @@ struct PrayerView: View {
             bg.ignoresSafeArea()
 
             VStack(spacing: 12) {
-                heroCard(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+                heroCard(accent: accent)
                 dateScrollerBar(card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
                 scheduleListCard(
                     isDark: isDark,
@@ -87,8 +87,14 @@ struct PrayerView: View {
 
     // MARK: - Compact Top Hero Card (Current Prayer on Left + Location Pill on Right)
 
-    private func heroCard(card: Color, primaryText: Color, secondaryText: Color, border: Color, accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private func heroCard(accent: Color) -> some View {
+        // The hero card sits on an always-dark sky gradient, so it uses fixed light text.
+        let phase = SkyPhase(slot: prayerManager.currentActivePrayer)
+        let primaryText = Color.white
+        let secondaryText = Color.white.opacity(0.62)
+        let border = Color.white.opacity(0.10)
+
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
                 Text(prayerManager.currentActivePrayer.rawValue)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
@@ -111,24 +117,15 @@ struct PrayerView: View {
                 .overlay(Capsule().stroke(border, lineWidth: 1))
             }
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(primaryText.opacity(0.08))
-                        .frame(height: 5)
-
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [accent.opacity(0.7), accent],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(8, geo.size.width * prayerManager.activeWindowProgress), height: 5)
-                }
-            }
-            .frame(height: 5)
+            // Compact 38pt horizon curve replaces the old 5pt bar; the negative top padding
+            // tucks its low edges under the title row so total hero height stays ~unchanged.
+            SolarHorizonArcView(
+                phase: phase,
+                windowProgress: prayerManager.activeWindowProgress,
+                accent: accent
+            )
+            .padding(.top, -6)
+            .padding(.bottom, 2)
 
             HStack {
                 Label {
@@ -148,26 +145,31 @@ struct PrayerView: View {
                         .foregroundStyle(accent)
                 }
                 .font(.subheadline)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: prayerManager.countdownText)
 
                 Spacer()
 
                 Text(prayerManager.formattedTime(prayerManager.nextPrayerTimestamp))
                     .font(.caption.monospacedDigit().weight(.medium))
                     .foregroundStyle(secondaryText)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: prayerManager.nextPrayerTimestamp)
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .background(
             ZStack {
-                card
+                phase.gradient
                 RadialGradient(
-                    colors: [accent.opacity(0.16), .clear],
+                    colors: [phase.orbColor.opacity(0.10), .clear],
                     center: .topTrailing,
                     startRadius: 10,
                     endRadius: 240
                 )
             }
+            .animation(.easeInOut(duration: 0.8), value: phase)
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(

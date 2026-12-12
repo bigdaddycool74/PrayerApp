@@ -13,6 +13,8 @@ struct PrayerWidgetEntry: TimelineEntry {
     let nextPrayer: WidgetPrayerSlot
     let nextPrayerTime: Date
     let sunriseTime: Date
+    /// Start of the currently active prayer window (drives the lock-screen progress ring).
+    let currentWindowStart: Date
     let appearanceModeRawValue: String
     let accentThemeRawValue: String
 }
@@ -98,6 +100,7 @@ struct PrayerWidgetProvider: TimelineProvider {
                 nextPrayer: .fajr,
                 nextPrayerTime: fallbackNext,
                 sunriseTime: date,
+                currentWindowStart: date.addingTimeInterval(-3600),
                 appearanceModeRawValue: snapshot.appearanceModeRawValue,
                 accentThemeRawValue: snapshot.accentThemeRawValue
             )
@@ -147,6 +150,12 @@ struct PrayerWidgetProvider: TimelineProvider {
             )
         }
 
+        var windowStart = rows.first(where: { $0.isCurrent })?.time ?? date.addingTimeInterval(-3600)
+        if windowStart > date {
+            // Current window is last night's Isha
+            windowStart = calendar.date(byAdding: .day, value: -1, to: windowStart) ?? date.addingTimeInterval(-3600)
+        }
+
         return PrayerWidgetEntry(
             date: date,
             cityName: snapshot.cityName,
@@ -158,6 +167,7 @@ struct PrayerWidgetProvider: TimelineProvider {
             nextPrayer: nextSlot,
             nextPrayerTime: nextTime,
             sunriseTime: todayTimes.sunrise,
+            currentWindowStart: windowStart,
             appearanceModeRawValue: snapshot.appearanceModeRawValue,
             accentThemeRawValue: snapshot.accentThemeRawValue
         )
