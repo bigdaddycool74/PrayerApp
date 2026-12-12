@@ -395,7 +395,7 @@
             <h1 class="text-3xl font-bold tracking-tight">Quran</h1>
             <p class="text-xs" style="color: var(--app-muted)">Mushaf Tajweed &bull; Al-Afasy</p>
           </div>
-          <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full app-card" style="color: var(--app-muted)">Right-click / Hold Surah</span>
+          <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full app-card" style="color: var(--app-muted)">Tap a Surah to read</span>
         </div>
 
         <!-- Last Read Resume Card -->
@@ -427,16 +427,16 @@
         </div>
       </div>
 
-      <!-- Surah Context Menu Overlay -->
-      <div id="surahContextMenuOverlay" class="hidden absolute inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-center justify-center p-6">
+      <!-- Ayah Context Menu Overlay -->
+      <div id="ayahContextMenuOverlay" class="hidden absolute inset-0 z-40 bg-black/55 backdrop-blur-sm flex items-center justify-center p-6">
         <div class="w-full max-w-[260px] rounded-2xl overflow-hidden shadow-2xl border border-white/15 bg-[#1C212B]/95 text-white">
-          <div id="ctxSurahHeader" class="px-4 py-2.5 text-xs font-bold border-b border-white/10 text-white/70">Surah Al-Faatiha</div>
+          <div id="ctxAyahHeader" class="px-4 py-2.5 text-xs font-bold border-b border-white/10 text-white/70">Al-Baqara &bull; Ayah 1</div>
           <button id="ctxPlayBtn" class="w-full px-4 py-3 text-left text-sm font-medium hover:bg-white/10 flex items-center justify-between border-b border-white/10 transition">
-            <span>Play Surah</span>
+            <span id="ctxPlayLabel">Play from Ayah 1</span>
             <span class="opacity-80">&#9654;</span>
           </button>
           <button id="ctxBookmarkBtn" class="w-full px-4 py-3 text-left text-sm font-medium hover:bg-white/10 flex items-center justify-between border-b border-white/10 transition">
-            <span id="ctxBookmarkLabel">Bookmark Surah</span>
+            <span id="ctxBookmarkLabel">Bookmark Ayah 1</span>
             <span id="ctxBookmarkIcon" class="opacity-80">&#128278;</span>
           </button>
           <button id="ctxLastReadBtn" class="w-full px-4 py-3 text-left text-sm font-medium hover:bg-white/10 flex items-center justify-between transition">
@@ -467,7 +467,7 @@
           </svg>
           <div class="quran-ar text-center" style="text-align:center; color:#10B981; font-size:24px; line-height:1.8">&#1576;&#1616;&#1587;&#1618;&#1605;&#1616; &#1575;&#1604;&#1604;&#1617;&#1614;&#1607;&#1616; &#1575;&#1604;&#1585;&#1617;&#1614;&#1581;&#1618;&#1605;&#1614;&#1606;&#1616; &#1575;&#1604;&#1585;&#1617;&#1614;&#1581;&#1616;&#1610;&#1605;&#1616;</div>
           <div id="verseList" class="space-y-1 mt-1"></div>
-          <div class="text-center text-xs mt-2 text-white/40">Tap a verse to simulate audio playback &bull; gold spotlight follows the reciter</div>
+          <div class="text-center text-xs mt-2 text-white/40">Tap an ayah to play &bull; Right-click or hold an ayah for options</div>
         </div>
       </div>
     </div>
@@ -1976,7 +1976,7 @@
     document.getElementById('bottomTabQibla').addEventListener('click', () => switchTab('qibla'));
     document.getElementById('bottomTabQuran').addEventListener('click', () => switchTab('quran'));
 
-    // ---- Quran Surah List + Right-Click / Long-Press Context Menu + Reader ----
+    // ---- Quran Surah List + Reader with Ayah-Level Right-Click / Long-Press Context Menu ----
     (function initQuranSim() {
       const SIM_SURAHS = [
         { number: 1, english: 'Al-Faatiha', arabic: '\u0627\u0644\u0641\u0627\u062A\u062D\u0629', type: 'Meccan', ayahs: 7, juz: 1, page: 1 },
@@ -1989,50 +1989,58 @@
         { number: 112, english: 'Al-Ikhlaas', arabic: '\u0627\u0644\u0625\u062E\u0644\u0627\u0635', type: 'Meccan', ayahs: 4, juz: 30, page: 604 }
       ];
 
-      let lastReadSurah = SIM_SURAHS[0];
+      let lastReadSurah = SIM_SURAHS[1];
+      let lastReadAyah = 1;
+      let activeReaderSurah = SIM_SURAHS[1];
       let playingSurah = null;
+      let playingAyah = 1;
       let isPlaying = false;
-      const bookmarkedSurahs = new Set();
-      let ctxTargetSurah = null;
+      const bookmarkedAyahs = new Set();
+      let ctxTargetAyah = null;
 
       const listPage = document.getElementById('quranListPage');
       const readerPage = document.getElementById('quranReaderPage');
       const listEl = document.getElementById('simSurahList');
-      const ctxOverlay = document.getElementById('surahContextMenuOverlay');
+      const ctxOverlay = document.getElementById('ayahContextMenuOverlay');
       const miniBar = document.getElementById('quranMiniPlayer');
 
-      function openReader() {
+      function openReader(surah) {
+        if (surah) activeReaderSurah = surah;
         listPage.classList.add('hidden');
         readerPage.classList.remove('hidden');
         readerPage.classList.add('flex');
+        paint();
       }
 
       function closeReader() {
         readerPage.classList.add('hidden');
         readerPage.classList.remove('flex');
         listPage.classList.remove('hidden');
+        renderSurahList();
       }
 
-      function openContextMenu(surah) {
-        ctxTargetSurah = surah;
-        document.getElementById('ctxSurahHeader').textContent = `${surah.number}. ${surah.english} (${surah.arabic})`;
-        const isBm = bookmarkedSurahs.has(surah.number);
-        document.getElementById('ctxBookmarkLabel').textContent = isBm ? 'Remove Bookmark' : 'Bookmark Surah';
+      function openAyahContextMenu(ayahNum) {
+        ctxTargetAyah = ayahNum;
+        const bmKey = `${activeReaderSurah.number}:${ayahNum}`;
+        const isBm = bookmarkedAyahs.has(bmKey);
+        document.getElementById('ctxAyahHeader').textContent = `${activeReaderSurah.english} \u2022 Ayah ${ayahNum}`;
+        document.getElementById('ctxPlayLabel').textContent = `Play from Ayah ${ayahNum}`;
+        document.getElementById('ctxBookmarkLabel').textContent = isBm ? 'Remove Bookmark' : `Bookmark Ayah ${ayahNum}`;
         ctxOverlay.classList.remove('hidden');
       }
 
       function closeContextMenu() {
         ctxOverlay.classList.add('hidden');
-        ctxTargetSurah = null;
+        ctxTargetAyah = null;
       }
 
       function renderSurahList() {
         document.getElementById('quranLastReadTitle').textContent = lastReadSurah.english;
-        document.getElementById('quranLastReadMeta').textContent = `Ayah 1 \u2022 Juz ${lastReadSurah.juz} \u2022 Page ${lastReadSurah.page}`;
+        document.getElementById('quranLastReadMeta').textContent = `Ayah ${lastReadAyah} \u2022 Juz ${lastReadSurah.juz} \u2022 Page ${lastReadSurah.page}`;
 
         if (playingSurah) {
           miniBar.classList.remove('hidden');
-          document.getElementById('miniPlayerSurah').textContent = playingSurah.english;
+          document.getElementById('miniPlayerSurah').textContent = `${playingSurah.english} \u2022 Ayah ${playingAyah}`;
           document.getElementById('miniPlayerToggleBtn').innerHTML = isPlaying ? '&#9646;&#9646;' : '&#9654;';
         } else {
           miniBar.classList.add('hidden');
@@ -2041,7 +2049,6 @@
         listEl.innerHTML = '';
         SIM_SURAHS.forEach(s => {
           const isPlay = playingSurah && playingSurah.number === s.number && isPlaying;
-          const isBm = bookmarkedSurahs.has(s.number);
           const row = document.createElement('div');
           row.className = 'app-card rounded-[16px] px-3.5 py-2.5 flex items-center justify-between cursor-pointer transition active:scale-[0.99]';
           if (isPlay) row.style.borderColor = 'rgba(var(--app-accent-rgb), 0.55)';
@@ -2049,88 +2056,20 @@
             <div class="flex items-center gap-3">
               <div class="w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold font-mono" style="background: rgba(var(--app-accent-rgb), 0.14); color: var(--app-accent)">${s.number}</div>
               <div>
-                <div class="text-sm font-semibold flex items-center gap-1.5">
-                  <span>${s.english}</span>
-                  ${isBm ? '<span class="text-[10px]" style="color: var(--app-accent)" title="Bookmarked">&#128278;</span>' : ''}
-                </div>
+                <div class="text-sm font-semibold">${s.english}</div>
                 <div class="text-[11px]" style="color: var(--app-muted)">${s.type} &bull; ${s.ayahs} Ayahs</div>
               </div>
             </div>
             <div class="text-base font-semibold opacity-90">${s.arabic}</div>
           `;
-
-          // Right-click opens native-style context menu
-          row.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            openContextMenu(s);
-          });
-
-          // Long-press (450ms) opens context menu; short tap opens reader
-          let pressTimer = null;
-          let didLongPress = false;
-          row.addEventListener('pointerdown', () => {
-            didLongPress = false;
-            pressTimer = setTimeout(() => {
-              didLongPress = true;
-              openContextMenu(s);
-            }, 450);
-          });
-          row.addEventListener('pointerup', () => {
-            clearTimeout(pressTimer);
-            if (!didLongPress) {
-              lastReadSurah = s;
-              renderSurahList();
-              openReader();
-            }
-          });
-          row.addEventListener('pointerleave', () => clearTimeout(pressTimer));
-          row.addEventListener('pointercancel', () => clearTimeout(pressTimer));
-
+          row.addEventListener('click', () => openReader(s));
           listEl.appendChild(row);
         });
       }
 
-      document.getElementById('quranResumeBtn').addEventListener('click', openReader);
+      document.getElementById('quranResumeBtn').addEventListener('click', () => openReader(lastReadSurah));
       document.getElementById('readerBackBtn').addEventListener('click', closeReader);
       ctxOverlay.addEventListener('click', (e) => { if (e.target === ctxOverlay) closeContextMenu(); });
-
-      document.getElementById('ctxPlayBtn').addEventListener('click', () => {
-        if (ctxTargetSurah) {
-          playingSurah = ctxTargetSurah;
-          isPlaying = true;
-        }
-        closeContextMenu();
-        renderSurahList();
-      });
-
-      document.getElementById('ctxBookmarkBtn').addEventListener('click', () => {
-        if (ctxTargetSurah) {
-          if (bookmarkedSurahs.has(ctxTargetSurah.number)) bookmarkedSurahs.delete(ctxTargetSurah.number);
-          else bookmarkedSurahs.add(ctxTargetSurah.number);
-        }
-        closeContextMenu();
-        renderSurahList();
-      });
-
-      document.getElementById('ctxLastReadBtn').addEventListener('click', () => {
-        if (ctxTargetSurah) {
-          lastReadSurah = ctxTargetSurah;
-        }
-        closeContextMenu();
-        renderSurahList();
-      });
-
-      document.getElementById('miniPlayerToggleBtn').addEventListener('click', () => {
-        isPlaying = !isPlaying;
-        renderSurahList();
-      });
-      document.getElementById('miniPlayerCloseBtn').addEventListener('click', () => {
-        playingSurah = null;
-        isPlaying = false;
-        renderSurahList();
-      });
-
-      renderSurahList();
 
       const star = (cx, cy, r) => Array.from({ length: 16 }, (_, i) => {
         const rr = i % 2 === 0 ? r : r * 0.62, a = i * Math.PI / 8 - Math.PI / 2;
@@ -2149,10 +2088,81 @@
       let activeVerse = 1;
       const list = document.getElementById('verseList');
       function paint() {
-        list.innerHTML = verses.map(([t, n]) =>
-          `<div class="verse ${n === activeVerse ? 'active' : ''}" data-v="${n}"><div class="quran-ar">${t} <span style="color:#D4AF37">\uFD3F${arNum(n)}\uFD3E</span></div></div>`).join('');
-        list.querySelectorAll('.verse').forEach(el => el.addEventListener('click', () => { activeVerse = +el.dataset.v; paint(); }));
+        list.innerHTML = verses.map(([t, n]) => {
+          const isBm = bookmarkedAyahs.has(`${activeReaderSurah.number}:${n}`);
+          return `<div class="verse ${n === activeVerse ? 'active' : ''}" data-v="${n}">
+            <div class="quran-ar">${t} <span style="color:#D4AF37">\uFD3F${arNum(n)}\uFD3E</span>${isBm ? ' <span style="font-size:13px;color:var(--app-accent)" title="Bookmarked">\uD83D\uDD16</span>' : ''}</div>
+          </div>`;
+        }).join('');
+        list.querySelectorAll('.verse').forEach(el => {
+          const ayahNum = +el.dataset.v;
+          el.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            openAyahContextMenu(ayahNum);
+          });
+          let pressTimer = null;
+          let didLongPress = false;
+          el.addEventListener('pointerdown', () => {
+            didLongPress = false;
+            pressTimer = setTimeout(() => {
+              didLongPress = true;
+              openAyahContextMenu(ayahNum);
+            }, 450);
+          });
+          el.addEventListener('pointerup', () => {
+            clearTimeout(pressTimer);
+            if (!didLongPress) {
+              activeVerse = ayahNum;
+              paint();
+            }
+          });
+          el.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+          el.addEventListener('pointercancel', () => clearTimeout(pressTimer));
+        });
       }
+
+      document.getElementById('ctxPlayBtn').addEventListener('click', () => {
+        if (ctxTargetAyah != null) {
+          activeVerse = ctxTargetAyah;
+          playingSurah = activeReaderSurah;
+          playingAyah = ctxTargetAyah;
+          isPlaying = true;
+        }
+        closeContextMenu();
+        paint();
+        renderSurahList();
+      });
+
+      document.getElementById('ctxBookmarkBtn').addEventListener('click', () => {
+        if (ctxTargetAyah != null) {
+          const key = `${activeReaderSurah.number}:${ctxTargetAyah}`;
+          if (bookmarkedAyahs.has(key)) bookmarkedAyahs.delete(key);
+          else bookmarkedAyahs.add(key);
+        }
+        closeContextMenu();
+        paint();
+      });
+
+      document.getElementById('ctxLastReadBtn').addEventListener('click', () => {
+        if (ctxTargetAyah != null) {
+          lastReadSurah = activeReaderSurah;
+          lastReadAyah = ctxTargetAyah;
+        }
+        closeContextMenu();
+        renderSurahList();
+      });
+
+      document.getElementById('miniPlayerToggleBtn').addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        renderSurahList();
+      });
+      document.getElementById('miniPlayerCloseBtn').addEventListener('click', () => {
+        playingSurah = null;
+        isPlaying = false;
+        renderSurahList();
+      });
+
+      renderSurahList();
       paint();
       let parchment = false;
       document.getElementById('readerThemeBtn').addEventListener('click', () => {

@@ -1005,6 +1005,10 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
     let onReachedEnd: () -> Void
     let onAyahTapped: (Int, Int) -> Void
     let onCanvasTap: () -> Void
+    let isAyahBookmarked: (Int, Int) -> Bool
+    let onPlayFromAyah: (Int, Int) -> Void
+    let onToggleBookmarkAyah: (Int, Int) -> Void
+    let onMarkLastReadAyah: (Int, Int) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -1444,36 +1448,85 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
 
         // MARK: - UIScrollViewDelegate
 
+        private func resolvedAyah(at point: CGPoint, in tableView: UITableView) -> (surah: Int, ayah: Int)? {
+            guard let indexPath = tableView.indexPathForRow(at: point),
+                  let cell = tableView.cellForRow(at: indexPath) as? MushafPageTableCell,
+                  !cell.ayahOffsets.isEmpty else {
+                return nil
+            }
+            let localPoint = tableView.convert(point, to: cell.textView)
+            let textPoint = CGPoint(
+                x: max(0, localPoint.x - cell.textView.textContainerInset.left),
+                y: max(0, localPoint.y - cell.textView.textContainerInset.top)
+            )
+            let charIndex = cell.textView.layoutManager.characterIndex(
+                for: textPoint,
+                in: cell.textView.textContainer,
+                fractionOfDistanceBetweenInsertionPoints: nil
+            )
+            var lo = 0
+            var hi = cell.ayahOffsets.count - 1
+            var foundIdx = 0
+            while lo <= hi {
+                let mid = (lo + hi) / 2
+                if cell.ayahOffsets[mid].location <= charIndex {
+                    foundIdx = mid
+                    lo = mid + 1
+                } else {
+                    hi = mid - 1
+                }
+            }
+            return (cell.surahNumber, cell.ayahOffsets[foundIdx].ayah)
+        }
+
+        func tableView(
+            _ tableView: UITableView,
+            contextMenuConfigurationForRowAt indexPath: IndexPath,
+            point: CGPoint
+        ) -> UIContextMenuConfiguration? {
+            guard let hit = resolvedAyah(at: point, in: tableView) else {
+                return nil
+            }
+            let surahNum = hit.surah
+            let ayahNum = hit.ayah
+            let isBookmarked = parent.isAyahBookmarked(surahNum, ayahNum)
+            let surahTitle = parent.allSurahs.first(where: { $0.number == surahNum })?.englishName ?? "Surah \(surahNum)"
+
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                let playAction = UIAction(
+                    title: "Play from Ayah \(ayahNum)",
+                    image: UIImage(systemName: "play.fill")
+                ) { _ in
+                    self?.parent.onPlayFromAyah(surahNum, ayahNum)
+                }
+
+                let bookmarkAction = UIAction(
+                    title: isBookmarked ? "Remove Bookmark" : "Bookmark Ayah \(ayahNum)",
+                    image: UIImage(systemName: isBookmarked ? "bookmark.fill" : "bookmark")
+                ) { _ in
+                    self?.parent.onToggleBookmarkAyah(surahNum, ayahNum)
+                }
+
+                let lastReadAction = UIAction(
+                    title: "Mark as Last Read",
+                    image: UIImage(systemName: "book.fill")
+                ) { _ in
+                    self?.parent.onMarkLastReadAyah(surahNum, ayahNum)
+                }
+
+                return UIMenu(
+                    title: "\(surahTitle) • Ayah \(ayahNum)",
+                    children: [playAction, bookmarkAction, lastReadAction]
+                )
+            }
+        }
+
         @objc func handleCanvasTap(_ gesture: UITapGestureRecognizer) {
             guard gesture.state == .ended else { return }
             if parent.isTafsirActive, let tv = tableView {
                 let point = gesture.location(in: tv)
-                if let indexPath = tv.indexPathForRow(at: point),
-                   let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell,
-                   !cell.ayahOffsets.isEmpty {
-                    let localPoint = tv.convert(point, to: cell.textView)
-                    let textPoint = CGPoint(
-                        x: max(0, localPoint.x - cell.textView.textContainerInset.left),
-                        y: max(0, localPoint.y - cell.textView.textContainerInset.top)
-                    )
-                    let charIndex = cell.textView.layoutManager.characterIndex(
-                        for: textPoint,
-                        in: cell.textView.textContainer,
-                        fractionOfDistanceBetweenInsertionPoints: nil
-                    )
-                    var lo = 0
-                    var hi = cell.ayahOffsets.count - 1
-                    var foundIdx = 0
-                    while lo <= hi {
-                        let mid = (lo + hi) / 2
-                        if cell.ayahOffsets[mid].location <= charIndex {
-                            foundIdx = mid
-                            lo = mid + 1
-                        } else {
-                            hi = mid - 1
-                        }
-                    }
-                    parent.onAyahTapped(cell.surahNumber, cell.ayahOffsets[foundIdx].ayah)
+                if let hit = resolvedAyah(at: point, in: tv) {
+                    parent.onAyahTapped(hit.surah, hit.ayah)
                 }
             }
             parent.onCanvasTap()
@@ -1864,6 +1917,35 @@ struct QuranReaderView: View {
                                     },
                                     onCanvasTap: {
                                         handleReaderCanvasTap()
+                                    },
+                                    isAyahBookmarked: { sNum, aNum in
+                                        quranManager.isBookmarked(surahNumber: sNum, ayahNumber: aNum)
+                                    },
+                                    onPlayFromAyah: { sNum, aNum in
+                                        let targetSurah = quranManager.surah(number: sNum)
+                                        withAnimation(.snappy(duration: 0.25)) {
+                                            audioManager.play(
+                                                surahNumber: sNum,
+                                                startAyah: aNum,
+                                                englishName: targetSurah?.englishName,
+                                                arabicName: targetSurah?.arabicName
+                                            )
+                                        }
+                                    },
+                                    onToggleBookmarkAyah: { sNum, aNum in
+                                        quranManager.toggleBookmark(surahNumber: sNum, ayahNumber: aNum)
+                                    },
+                                    onMarkLastReadAyah: { sNum, aNum in
+                                        let total = max(1, quranManager.surah(number: sNum)?.ayahCount ?? 1)
+                                        let frac = Double(aNum) / Double(total)
+                                        currentSurahNumber = sNum
+                                        currentVisibleAyah = aNum
+                                        scrollFractionForUI = frac
+                                        quranManager.updateLastRead(
+                                            surahNumber: sNum,
+                                            ayahNumber: aNum,
+                                            scrollFraction: frac
+                                        )
                                     }
                                 )
                                 .id("continuous-mushaf-\(navigationToken)")
@@ -2423,12 +2505,49 @@ struct QuranReaderView: View {
                                 )
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .onTapGesture {
                             if isTafsirVisible {
                                 tafsirSelectedSurah = surah.number
                                 tafsirSelectedAyah = ayah.number
                             }
                             handleReaderCanvasTap()
+                        }
+                        .contextMenu {
+                            Button {
+                                withAnimation(.snappy(duration: 0.25)) {
+                                    audioManager.play(
+                                        surahNumber: surah.number,
+                                        startAyah: ayah.number,
+                                        englishName: surah.englishName,
+                                        arabicName: surah.arabicName
+                                    )
+                                }
+                            } label: {
+                                Label("Play from Ayah \(ayah.number)", systemImage: "play.fill")
+                            }
+
+                            Button {
+                                quranManager.toggleBookmark(surahNumber: surah.number, ayahNumber: ayah.number)
+                            } label: {
+                                Label(
+                                    isMarked ? "Remove Bookmark" : "Bookmark Ayah \(ayah.number)",
+                                    systemImage: isMarked ? "bookmark.fill" : "bookmark"
+                                )
+                            }
+
+                            Button {
+                                let frac = Double(ayah.number) / Double(max(1, surah.ayahCount))
+                                currentVisibleAyah = ayah.number
+                                scrollFractionForUI = frac
+                                quranManager.updateLastRead(
+                                    surahNumber: surah.number,
+                                    ayahNumber: ayah.number,
+                                    scrollFraction: frac
+                                )
+                            } label: {
+                                Label("Mark as Last Read", systemImage: "book.fill")
+                            }
                         }
                         .id(ayah.number)
                         .onAppear {

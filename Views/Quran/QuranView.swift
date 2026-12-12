@@ -378,7 +378,6 @@ struct QuranView: View {
         let isActiveAudioSurah = audioManager.currentSurahNumber == surah.number && (audioManager.isPlaying || audioManager.currentTime > 0)
         let isDownloaded = audioManager.downloadedSurahs.contains(surah.number)
         let dlProgress = audioManager.downloadProgress(for: surah.number)
-        let isBookmarked = quranManager.isBookmarked(surahNumber: surah.number, ayahNumber: 1)
 
         return HStack(spacing: 12) {
             Button {
@@ -493,38 +492,6 @@ struct QuranView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(isPlayingThis ? accent.opacity(0.45) : border, lineWidth: 1)
         )
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contextMenu {
-            Button {
-                withAnimation(.snappy(duration: 0.25)) {
-                    audioManager.play(
-                        surahNumber: surah.number,
-                        startAyah: 1,
-                        englishName: surah.englishName,
-                        arabicName: surah.arabicName
-                    )
-                }
-            } label: {
-                Label("Play Surah", systemImage: "play.fill")
-            }
-
-            Button {
-                quranManager.toggleBookmark(surahNumber: surah.number, ayahNumber: 1)
-            } label: {
-                Label(
-                    isBookmarked ? "Remove Bookmark" : "Bookmark Surah",
-                    systemImage: isBookmarked ? "bookmark.fill" : "bookmark"
-                )
-            }
-
-            Button {
-                withAnimation(.snappy(duration: 0.25)) {
-                    quranManager.updateLastRead(surahNumber: surah.number, ayahNumber: 1, scrollFraction: 0)
-                }
-            } label: {
-                Label("Mark as Last Read", systemImage: "book.fill")
-            }
-        }
     }
 
     // MARK: - Juz Row
