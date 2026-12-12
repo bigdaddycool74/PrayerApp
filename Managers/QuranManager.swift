@@ -487,6 +487,40 @@ final class QuranManager: ObservableObject {
         persistWirdProgress(wirdProgress)
     }
 
+    /// Restores Last Read, Bookmarks, and Daily Wird / Khatmah state from an imported JSON backup.
+    func restoreFromBackup(
+        lastRead importedLastRead: QuranLastRead,
+        bookmarks importedBookmarks: [QuranBookmark],
+        wirdProgress importedWird: QuranWirdProgress
+    ) {
+        self.lastRead = importedLastRead
+        persistLastRead(importedLastRead)
+
+        // Merge bookmarks avoiding duplicate (surah, ayah) entries
+        var mergedBookmarks = self.bookmarks
+        for bm in importedBookmarks {
+            if !mergedBookmarks.contains(where: { $0.surahNumber == bm.surahNumber && $0.ayahNumber == bm.ayahNumber }) {
+                mergedBookmarks.append(bm)
+            }
+        }
+        self.bookmarks = mergedBookmarks
+        persistBookmarks()
+
+        self.wirdProgress = importedWird
+        persistWirdProgress(importedWird)
+    }
+
+    /// Finds the first `(surahNumber, ayahNumber)` located on a given Mushaf `pageNumber` (1...604).
+    func firstAyah(onPage pageNumber: Int) -> (surahNumber: Int, ayahNumber: Int)? {
+        let clamped = max(1, min(Self.totalMushafPages, pageNumber))
+        for surah in surahs {
+            if let match = surah.ayahs.first(where: { $0.page == clamped }) {
+                return (surah.number, match.number)
+            }
+        }
+        return nil
+    }
+
     // MARK: - Local + iCloud KVS Persistence
 
     private let jsonEncoder = JSONEncoder()

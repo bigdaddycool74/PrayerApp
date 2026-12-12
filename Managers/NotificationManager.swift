@@ -227,6 +227,25 @@ final class NotificationManager: NSObject, ObservableObject {
         }
     }
 
+    /// Restores notification preferences from an imported JSON backup.
+    func restoreFromBackup(
+        isEnabled: Bool,
+        reciterID: String,
+        modesRaw: [String: String]
+    ) {
+        for slot in PrayerSlot.allCases {
+            if let rawVal = modesRaw[slot.rawValue],
+               let parsed = PrayerNotificationMode(rawValue: rawVal) {
+                modesByPrayer[slot.rawValue] = parsed
+            }
+        }
+        saveModes()
+        if AthanReciter(rawValue: reciterID) != nil {
+            selectedAthanReciterID = reciterID
+        }
+        isPrayerNotificationsEnabled = isEnabled
+    }
+
     private func loadSavedModes() {
         if let rawDict = UserDefaults.standard.dictionary(forKey: modesStorageKey) as? [String: String] {
             var loaded: [String: PrayerNotificationMode] = [:]

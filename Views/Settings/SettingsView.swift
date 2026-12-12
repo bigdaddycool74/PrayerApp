@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 enum SettingsSectionDestination: Hashable {
     case notifications
@@ -13,6 +14,7 @@ enum SettingsSectionDestination: Hashable {
     case calculation
     case hijriCalendar
     case location
+    case backupRestore
 }
 
 struct SettingsView: View {
@@ -30,6 +32,12 @@ struct SettingsView: View {
     @State private var draftFontSize: Double = 32
     @State private var draftTranslationFontSize: Double = 15
     @State private var draftTafsirFontSize: Double = 22
+    @State private var isExportingBackup: Bool = false
+    @State private var isImportingBackup: Bool = false
+    @State private var exportDocument: PrayerAppBackupDocument? = nil
+    @State private var backupAlertTitle: String = ""
+    @State private var backupAlertMessage: String = ""
+    @State private var isShowingBackupAlert: Bool = false
 
     var body: some View {
         let isDark = themeManager.isDark(systemScheme: systemScheme)
@@ -56,111 +64,124 @@ struct SettingsView: View {
                     }
                     .padding(.top, 8)
 
-                    // Clickable Category Rows (Fits on a single screen without scrolling)
-                    VStack(spacing: 10) {
-                        settingsCategoryRow(
-                            destination: .notifications,
-                            icon: "bell.badge.fill",
-                            title: "Notifications & Athan",
-                            subtitle: notificationManager.isPrayerNotificationsEnabled
-                                ? "On • \(notificationManager.selectedReciter.displayName)"
-                                : "Off",
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border,
-                            accent: accent
-                        )
+                    // Clickable Category Rows
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 10) {
+                            settingsCategoryRow(
+                                destination: .notifications,
+                                icon: "bell.badge.fill",
+                                title: "Notifications & Athan",
+                                subtitle: notificationManager.isPrayerNotificationsEnabled
+                                    ? "On • \(notificationManager.selectedReciter.displayName)"
+                                    : "Off",
+                                card: card,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                border: border,
+                                accent: accent
+                            )
 
-                        settingsCategoryRow(
-                            destination: .liveActivity,
-                            icon: "platter.filled.top.iphone",
-                            title: "Dynamic Island & Live Activity",
-                            subtitle: liveActivityManager.isLiveActivityEnabled
-                                ? "On • \(liveActivityManager.leadMinutes)m before, \(liveActivityManager.postMinutes)m after"
-                                : "Off",
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border,
-                            accent: accent
-                        )
+                            settingsCategoryRow(
+                                destination: .liveActivity,
+                                icon: "platter.filled.top.iphone",
+                                title: "Dynamic Island & Live Activity",
+                                subtitle: liveActivityManager.isLiveActivityEnabled
+                                    ? "On • \(liveActivityManager.leadMinutes)m before, \(liveActivityManager.postMinutes)m after"
+                                    : "Off",
+                                card: card,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                border: border,
+                                accent: accent
+                            )
 
-                        settingsCategoryRow(
-                            destination: .quran,
-                            icon: "book.fill",
-                            title: "Quran & Audio",
-                            subtitle: "\(quranManager.scriptStyle.displayName) • \(audioManager.selectedReciter.shortName)",
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border,
-                            accent: accent
-                        )
+                            settingsCategoryRow(
+                                destination: .quran,
+                                icon: "book.fill",
+                                title: "Quran & Audio",
+                                subtitle: "\(quranManager.scriptStyle.displayName) • \(audioManager.selectedReciter.shortName)",
+                                card: card,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                border: border,
+                                accent: accent
+                            )
 
-                        settingsCategoryRow(
-                            destination: .appearance,
-                            icon: "paintbrush.fill",
-                            title: "Appearance & Theme",
-                            subtitle: "\(themeManager.appearanceMode.rawValue) • \(themeManager.accentTheme.rawValue)",
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border,
-                            accent: accent
-                        )
+                            settingsCategoryRow(
+                                destination: .appearance,
+                                icon: "paintbrush.fill",
+                                title: "Appearance & Theme",
+                                subtitle: "\(themeManager.appearanceMode.rawValue) • \(themeManager.accentTheme.rawValue)",
+                                card: card,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                border: border,
+                                accent: accent
+                            )
 
-                        settingsCategoryRow(
-                            destination: .calculation,
-                            icon: "compass.drawing",
-                            title: "Prayer Calculation Method",
-                            subtitle: "\(prayerManager.authority.rawValue)\(prayerManager.useHanafiAsr ? " • Hanafi" : "")",
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border,
-                            accent: accent
-                        )
+                            settingsCategoryRow(
+                                destination: .calculation,
+                                icon: "compass.drawing",
+                                title: "Prayer Calculation Method",
+                                subtitle: "\(prayerManager.authority.rawValue)\(prayerManager.useHanafiAsr ? " • Hanafi" : "")",
+                                card: card,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                border: border,
+                                accent: accent
+                            )
 
-                        settingsCategoryRow(
-                            destination: .hijriCalendar,
-                            icon: "moon.stars.fill",
-                            title: "Hijri Calendar & Events",
-                            subtitle: hijriSettingsSummary,
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border,
-                            accent: accent
-                        )
+                            settingsCategoryRow(
+                                destination: .hijriCalendar,
+                                icon: "moon.stars.fill",
+                                title: "Hijri Calendar & Events",
+                                subtitle: hijriSettingsSummary,
+                                card: card,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                border: border,
+                                accent: accent
+                            )
 
-                        settingsCategoryRow(
-                            destination: .location,
-                            icon: "location.fill",
-                            title: "Location",
-                            subtitle: "\(locationManager.cityName)\(locationManager.isUsingFallback ? "" : " • Live GPS")",
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border,
-                            accent: accent
-                        )
+                            settingsCategoryRow(
+                                destination: .location,
+                                icon: "location.fill",
+                                title: "Location",
+                                subtitle: "\(locationManager.cityName)\(locationManager.isUsingFallback ? "" : " • Live GPS")",
+                                card: card,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                border: border,
+                                accent: accent
+                            )
+
+                            settingsCategoryRow(
+                                destination: .backupRestore,
+                                icon: "icloud.and.arrow.up.fill",
+                                title: "Backup & Restore",
+                                subtitle: "Export or import JSON via iCloud Drive / Files",
+                                card: card,
+                                primaryText: primaryText,
+                                secondaryText: secondaryText,
+                                border: border,
+                                accent: accent
+                            )
+
+                            // Version / Build Footer
+                            VStack(spacing: 4) {
+                                Text("Prayer & Qibla")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(primaryText.opacity(0.75))
+
+                                Text("Version \(ThemeManager.appVersion) (Build \(ThemeManager.buildNumber))")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(secondaryText)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 12)
+                            .padding(.bottom, 16)
+                        }
                     }
-
-                    Spacer()
-
-                    // Version / Build Footer
-                    VStack(spacing: 4) {
-                        Text("Prayer & Qibla")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(primaryText.opacity(0.75))
-
-                        Text("Version \(ThemeManager.appVersion) (Build \(ThemeManager.buildNumber))")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(secondaryText)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, 12)
                 }
                 .padding(.horizontal, 20)
             }
@@ -193,6 +214,61 @@ struct SettingsView: View {
             TajweedRulesLegendSheet()
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .fileExporter(
+            isPresented: $isExportingBackup,
+            document: exportDocument,
+            contentType: .json,
+            defaultFilename: BackupManager.defaultBackupFilename()
+        ) { result in
+            switch result {
+            case .success:
+                backupAlertTitle = "Backup Exported"
+                backupAlertMessage = "Your PrayerApp backup JSON was saved successfully."
+                isShowingBackupAlert = true
+            case .failure(let error):
+                backupAlertTitle = "Export Failed"
+                backupAlertMessage = error.localizedDescription
+                isShowingBackupAlert = true
+            }
+        }
+        .fileImporter(
+            isPresented: $isImportingBackup,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                Task {
+                    do {
+                        let summary = try await BackupManager.restoreBackup(
+                            from: url,
+                            prayerManager: prayerManager,
+                            notificationManager: notificationManager,
+                            quranManager: quranManager,
+                            themeManager: themeManager,
+                            liveActivityManager: liveActivityManager
+                        )
+                        backupAlertTitle = "Backup Restored"
+                        backupAlertMessage = "Merged \(summary.prayerDaysCount) prayer tracking days, \(summary.bookmarksCount) Quran bookmarks, and restored all settings."
+                        isShowingBackupAlert = true
+                    } catch {
+                        backupAlertTitle = "Restore Failed"
+                        backupAlertMessage = error.localizedDescription
+                        isShowingBackupAlert = true
+                    }
+                }
+            case .failure(let error):
+                backupAlertTitle = "Import Failed"
+                backupAlertMessage = error.localizedDescription
+                isShowingBackupAlert = true
+            }
+        }
+        .alert(backupAlertTitle, isPresented: $isShowingBackupAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(backupAlertMessage)
         }
     }
 
@@ -298,6 +374,8 @@ struct SettingsView: View {
             hijriCalendarSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .location:
             locationSubView(bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+        case .backupRestore:
+            backupRestoreSubView(bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         }
     }
 
@@ -1965,6 +2043,92 @@ struct SettingsView: View {
             .padding(20)
         }
         .navigationTitle("Location")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - 5. Backup & Restore Sub-View
+
+    private func backupRestoreSubView(
+        bg: Color,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        ZStack {
+            bg.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Offline JSON Backup")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(primaryText)
+                            Text("Save a human-readable JSON backup to iCloud Drive or Files containing your prayer completion history, Quran bookmarks, Last Read, Daily Wird & Khatmah streak, Adhkar progress, and all app settings.")
+                                .font(.caption)
+                                .foregroundStyle(secondaryText)
+                                .lineSpacing(2)
+                        }
+
+                        Button {
+                            do {
+                                exportDocument = try BackupManager.makeExportDocument(
+                                    quranManager: quranManager,
+                                    notificationManager: notificationManager
+                                )
+                                isExportingBackup = true
+                            } catch {
+                                backupAlertTitle = "Export Failed"
+                                backupAlertMessage = error.localizedDescription
+                                isShowingBackupAlert = true
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.subheadline.weight(.bold))
+                                Text("Export Backup (iCloud Drive / Files)")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            isImportingBackup = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "square.and.arrow.down")
+                                    .font(.subheadline.weight(.bold))
+                                Text("Import Backup")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(primaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(primaryText.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(border, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(18)
+                    .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(border, lineWidth: 1)
+                    )
+                }
+                .padding(20)
+            }
+        }
+        .navigationTitle("Backup & Restore")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

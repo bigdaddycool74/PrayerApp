@@ -178,8 +178,9 @@ final class MushafLineTextView: UITextView {
                 let topFont: UIFont = marker.isJuzStart
                     ? UIFont.systemFont(ofSize: 11.5, weight: .bold)
                     : (marker.isSajda ? UIFont.systemFont(ofSize: 11.5, weight: .bold) : UIFont.systemFont(ofSize: 10.0, weight: .semibold))
+                let sajdahGold = UIColor(red: 0.831, green: 0.686, blue: 0.216, alpha: 1.0)
                 let topColor: UIColor = marker.isSajda
-                    ? UIColor.systemOrange
+                    ? sajdahGold
                     : (marker.isJuzStart ? marginAccentColor : marginMutedColor)
 
                 let topAttrs: [NSAttributedString.Key: Any] = [
@@ -190,7 +191,7 @@ final class MushafLineTextView: UITextView {
 
                 if let bottomLine = marker.bottomLine {
                     let bottomFont = UIFont.systemFont(ofSize: 10.0, weight: .medium)
-                    let bottomColor: UIColor = marker.isSajda ? UIColor.systemOrange : marginMutedColor
+                    let bottomColor: UIColor = marker.isSajda ? sajdahGold : marginMutedColor
                     let bottomAttrs: [NSAttributedString.Key: Any] = [
                         .font: bottomFont,
                         .foregroundColor: bottomColor,
@@ -457,7 +458,7 @@ private final class MushafPageCache {
                             isSajda: false
                         )
                     )
-                } else if ayah.isSajda {
+                } else if QuranSajdahCatalog.isSajdah(surah: surahNumber, ayah: ayah.number) || ayah.isSajda {
                     marginMarkers.append(
                         MushafMarginMarker(
                             charLocation: ayahStartLocation,
@@ -1753,6 +1754,8 @@ struct QuranReaderView: View {
     @State private var isShowingPaceSheet: Bool = false
     @State private var isShowingSurahJumpSheet: Bool = false
     @State private var isShowingJuzJumpSheet: Bool = false
+    @State private var quickJumpTab: Int = 0 // 0 = Juz (1-30), 1 = Page (1-604)
+    @State private var quickJumpPageText: String = ""
     @State private var surahJumpSearch: String = ""
     @State private var bookmarkNoteDraft: String = ""
     @State private var isShowingAddBookmarkAlert: Bool = false
@@ -2179,7 +2182,9 @@ struct QuranReaderView: View {
         let pageNum = currentAyahModel?.page ?? surah?.firstPage ?? 1
         let hizbQuarter = currentAyahModel?.hizbQuarter ?? 1
         let hizbNum = ((hizbQuarter - 1) / 4) + 1
-        let isSajda = currentAyahModel?.isSajda ?? false
+        let isSajda = (currentAyahModel?.isSajda ?? false)
+            || QuranSajdahCatalog.isSajdah(surah: currentSurahNumber, ayah: currentVisibleAyah)
+        let warmGold = Color(red: 0.831, green: 0.686, blue: 0.216)
 
         return HStack(spacing: 10) {
             Button {
@@ -2192,8 +2197,10 @@ struct QuranReaderView: View {
                     .contentShape(Rectangle())
             }
 
-            // Juz Picker Button (Opens dedicated Jump to Juz sheet!)
+            // Juz Picker Button (Opens Juz & Page Quick-Jump sheet on Juz tab)
             Button {
+                quickJumpTab = 0
+                quickJumpPageText = "\(pageNum)"
                 isShowingJuzJumpSheet = true
             } label: {
                 Text(QuranTextHelper.juzArabicTitle(for: juzNum))
@@ -2211,18 +2218,39 @@ struct QuranReaderView: View {
 
             Spacer()
 
-            VStack(spacing: 1) {
-                if quranManager.showPageNumbers {
-                    Text(QuranTextHelper.arabicNumerals(pageNum))
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(secondaryText)
+            // Center Page / Hizb / Sajdah Pill (Tap to open Page 1-604 Quick-Jump)
+            Button {
+                quickJumpTab = 1
+                quickJumpPageText = "\(pageNum)"
+                isShowingJuzJumpSheet = true
+            } label: {
+                VStack(spacing: 1) {
+                    if quranManager.showPageNumbers {
+                        HStack(spacing: 3) {
+                            Text("p.\(pageNum)")
+                                .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(primaryText.opacity(0.88))
+                            Text("(\(QuranTextHelper.arabicNumerals(pageNum)))")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(secondaryText)
+                        }
+                    }
+                    if isSajda {
+                        Text("Sajdah ۩")
+                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(warmGold)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(warmGold.opacity(0.16), in: Capsule())
+                    } else if quranManager.showHizbInfo {
+                        Text("Hizb \(hizbNum)")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(secondaryText.opacity(0.85))
+                    }
                 }
-                if quranManager.showHizbInfo {
-                    Text(isSajda ? "Hizb \(hizbNum) • ۩ Sajda" : "Hizb \(hizbNum)")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(isSajda ? .orange : secondaryText.opacity(0.85))
-                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
             Spacer()
 
@@ -2434,10 +2462,14 @@ struct QuranReaderView: View {
                                         .background(primaryText.opacity(0.06), in: Capsule())
                                 }
 
-                                if quranManager.showHizbInfo && ayah.isSajda {
-                                    Text("۩ Sajda")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(.orange)
+                                if QuranSajdahCatalog.isSajdah(surah: surah.number, ayah: ayah.number) || ayah.isSajda {
+                                    Text("Sajdah ۩")
+                                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                        .foregroundStyle(cartoucheGold)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2.5)
+                                        .background(cartoucheGold.opacity(0.15), in: Capsule())
+                                        .overlay(Capsule().stroke(cartoucheGold.opacity(0.45), lineWidth: 0.7))
                                 }
 
                                 Spacer()
@@ -3352,60 +3384,177 @@ struct QuranReaderView: View {
         let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
         let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
         let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
+        let border = themeManager.subtleBorderColor(systemScheme: systemScheme)
         let accent = themeManager.accentColor
         let activeJuz = currentAyahModel?.juz ?? surah?.firstJuz ?? 1
+        let activePage = currentAyahModel?.page ?? surah?.firstPage ?? 1
 
         return NavigationStack {
             ZStack {
                 bg.ignoresSafeArea()
-                ScrollView {
-                    LazyVStack(spacing: 6) {
-                        ForEach(quranManager.juzEntries) { entry in
-                            let isCurrent = entry.juzNumber == activeJuz
-                            Button {
-                                isShowingJuzJumpSheet = false
-                                switchToSurah(
-                                    entry.startSurahNumber,
-                                    startAyah: entry.startAyahNumber,
-                                    keepAutoScroll: false
-                                )
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Text("\(entry.juzNumber)")
-                                        .font(.caption.weight(.bold).monospacedDigit())
-                                        .foregroundStyle(isCurrent ? .black : accent)
-                                        .frame(width: 30, height: 30)
-                                        .background(isCurrent ? accent : accent.opacity(0.14), in: Circle())
 
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Juz \(entry.juzNumber)")
-                                            .font(.subheadline.weight(isCurrent ? .bold : .semibold))
-                                            .foregroundStyle(isCurrent ? accent : primaryText)
-                                        Text("\(entry.startSurahEnglish) \(entry.startSurahNumber):\(entry.startAyahNumber) • Page \(entry.startPage)")
-                                            .font(.caption2)
-                                            .foregroundStyle(secondaryText)
+                VStack(spacing: 12) {
+                    // Segmented Switcher: Juz (1–30) | Page (1–604)
+                    Picker("Quick Jump", selection: $quickJumpTab) {
+                        Text("Juz (1–30)").tag(0)
+                        Text("Page (1–604)").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
+                    if quickJumpTab == 0 {
+                        ScrollView {
+                            LazyVStack(spacing: 6) {
+                                ForEach(quranManager.juzEntries) { entry in
+                                    let isCurrent = entry.juzNumber == activeJuz
+                                    Button {
+                                        isShowingJuzJumpSheet = false
+                                        switchToSurah(
+                                            entry.startSurahNumber,
+                                            startAyah: entry.startAyahNumber,
+                                            keepAutoScroll: false
+                                        )
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            Text("\(entry.juzNumber)")
+                                                .font(.caption.weight(.bold).monospacedDigit())
+                                                .foregroundStyle(isCurrent ? .black : accent)
+                                                .frame(width: 30, height: 30)
+                                                .background(isCurrent ? accent : accent.opacity(0.14), in: Circle())
+
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text("Juz \(entry.juzNumber)")
+                                                    .font(.subheadline.weight(isCurrent ? .bold : .semibold))
+                                                    .foregroundStyle(isCurrent ? accent : primaryText)
+                                                Text("\(entry.startSurahEnglish) \(entry.startSurahNumber):\(entry.startAyahNumber) • Page \(entry.startPage)")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(secondaryText)
+                                            }
+
+                                            Spacer()
+
+                                            Text(QuranTextHelper.juzArabicTitle(for: entry.juzNumber))
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(primaryText)
+                                        }
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 10)
+                                        .background(
+                                            isCurrent ? accent.opacity(0.14) : card,
+                                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                        }
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                // Direct Page Input (1–604)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Jump to Mushaf Page (1–604)")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(secondaryText)
+
+                                    HStack(spacing: 10) {
+                                        TextField("Page number (1–604)", text: $quickJumpPageText)
+                                            .keyboardType(.numberPad)
+                                            .font(.headline.monospacedDigit())
+                                            .foregroundStyle(primaryText)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 10)
+                                            .background(card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                    .stroke(border, lineWidth: 1)
+                                            )
+
+                                        Button {
+                                            if let parsed = Int(quickJumpPageText.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                                                jumpToMushafPage(parsed)
+                                            }
+                                        } label: {
+                                            Text("Go")
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundStyle(.black)
+                                                .padding(.horizontal, 20)
+                                                .padding(.vertical, 11)
+                                                .background(accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        }
+                                        .buttonStyle(.plain)
                                     }
 
-                                    Spacer()
-
-                                    Text(QuranTextHelper.juzArabicTitle(for: entry.juzNumber))
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(primaryText)
+                                    // Quick Relative Page Steps
+                                    HStack(spacing: 8) {
+                                        ForEach([-4, -1, 1, 4, 20], id: \.self) { delta in
+                                            let target = max(1, min(QuranManager.totalMushafPages, activePage + delta))
+                                            Button {
+                                                jumpToMushafPage(target)
+                                            } label: {
+                                                Text(delta > 0 ? "+\(delta)p" : "\(delta)p")
+                                                    .font(.caption.weight(.bold).monospacedDigit())
+                                                    .foregroundStyle(primaryText)
+                                                    .frame(maxWidth: .infinity)
+                                                    .padding(.vertical, 8)
+                                                    .background(card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                            .stroke(border, lineWidth: 1)
+                                                    )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
                                 }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .background(
-                                    isCurrent ? accent.opacity(0.14) : card,
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                )
+
+                                // Quick-Pick Pages Grid (Juz starting pages + milestones)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Juz Starting Pages")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(secondaryText)
+
+                                    let gridCols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+                                    LazyVGrid(columns: gridCols, spacing: 8) {
+                                        ForEach(quranManager.juzEntries) { entry in
+                                            let isCurrentPage = entry.startPage == activePage
+                                            Button {
+                                                jumpToMushafPage(entry.startPage)
+                                            } label: {
+                                                VStack(spacing: 1) {
+                                                    Text("p.\(entry.startPage)")
+                                                        .font(.caption.weight(.bold).monospacedDigit())
+                                                        .foregroundStyle(isCurrentPage ? .black : primaryText)
+                                                    Text("J\(entry.juzNumber)")
+                                                        .font(.system(size: 9, weight: .semibold))
+                                                        .foregroundStyle(isCurrentPage ? .black.opacity(0.75) : secondaryText)
+                                                }
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 8)
+                                                .background(
+                                                    isCurrentPage ? accent : card,
+                                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                )
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .stroke(isCurrentPage ? .clear : border, lineWidth: 1)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
                         }
                     }
-                    .padding(16)
                 }
             }
-            .navigationTitle("Jump to Juz")
+            .navigationTitle(quickJumpTab == 0 ? "Jump to Juz" : "Jump to Page")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -3413,6 +3562,13 @@ struct QuranReaderView: View {
                 }
             }
         }
+    }
+
+    private func jumpToMushafPage(_ pageNumber: Int) {
+        let clamped = max(1, min(QuranManager.totalMushafPages, pageNumber))
+        guard let dest = quranManager.firstAyah(onPage: clamped) else { return }
+        isShowingJuzJumpSheet = false
+        switchToSurah(dest.surahNumber, startAyah: dest.ayahNumber, keepAutoScroll: false)
     }
 
     private var customScrollPaceSheet: some View {
