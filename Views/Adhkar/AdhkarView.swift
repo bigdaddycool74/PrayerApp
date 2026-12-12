@@ -9,6 +9,7 @@ struct AdhkarView: View {
     @State private var selectedPeriod: AdhkarPeriod = .morning
     @State private var hasAutoSelectedPeriod: Bool = false
     @State private var countsByKey: [String: Int] = [:]
+    @State private var isSajdahReferenceExpanded: Bool = false
 
     private let warmGold = Color(red: 0.831, green: 0.686, blue: 0.216) // #D4AF37
     private let emerald = Color(red: 0.063, green: 0.725, blue: 0.506)  // #10B981
@@ -137,6 +138,16 @@ struct AdhkarView: View {
                                 }
                             }
                         }
+
+                        // Compact Collapsible Sajdah al-Tilawah Reference Card
+                        sajdahReferenceCard(
+                            isDark: isDark,
+                            card: card,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            border: border
+                        )
+                        .padding(.top, 4)
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 24)
@@ -265,6 +276,111 @@ struct AdhkarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Collapsible Sajdah al-Tilawah Reference Card
+
+    private func sajdahReferenceCard(
+        isDark: Bool,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.snappy(duration: 0.25)) {
+                    isSajdahReferenceExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill(warmGold.opacity(0.16))
+                            .frame(width: 36, height: 36)
+                        Text("۩")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(warmGold)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sajdah al-Tilawah Supplication")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(primaryText)
+                        Text("Prostration of Recitation • Tap to \(isSajdahReferenceExpanded ? "hide" : "review")")
+                            .font(.caption2)
+                            .foregroundStyle(secondaryText)
+                    }
+
+                    Spacer()
+
+                    Image(systemName: isSajdahReferenceExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(warmGold)
+                }
+                .padding(16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isSajdahReferenceExpanded {
+                VStack(alignment: .leading, spacing: 12) {
+                    Divider()
+                        .overlay(border)
+
+                    Text(QuranSajdahCatalog.rulingNote)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(primaryText.opacity(0.84))
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(warmGold.opacity(isDark ? 0.12 : 0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    ForEach(QuranSajdahCatalog.allSupplications) { sup in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(sup.label.uppercased())
+                                .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                .tracking(0.8)
+                                .foregroundStyle(warmGold)
+
+                            Text(sup.arabic)
+                                .font(.system(size: 19, weight: .medium, design: .serif))
+                                .foregroundStyle(primaryText)
+                                .multilineTextAlignment(.trailing)
+                                .lineSpacing(7)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .environment(\.layoutDirection, .rightToLeft)
+
+                            Text(sup.transliteration)
+                                .font(.caption.italic())
+                                .foregroundStyle(warmGold.opacity(isDark ? 0.90 : 0.85))
+
+                            Text(sup.translation)
+                                .font(.caption)
+                                .foregroundStyle(secondaryText)
+                                .lineSpacing(2)
+
+                            Text(sup.source)
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .foregroundStyle(secondaryText.opacity(0.8))
+                        }
+                        .padding(.vertical, 4)
+
+                        if sup.id != QuranSajdahCatalog.allSupplications.last?.id {
+                            Divider()
+                                .overlay(border)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(isSajdahReferenceExpanded ? warmGold.opacity(0.45) : border, lineWidth: 1)
+        )
     }
 
     // MARK: - Helpers

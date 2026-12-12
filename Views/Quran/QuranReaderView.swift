@@ -1010,6 +1010,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
     let onPlayFromAyah: (Int, Int) -> Void
     let onToggleBookmarkAyah: (Int, Int) -> Void
     let onMarkLastReadAyah: (Int, Int) -> Void
+    let onShowSajdahGuide: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -1515,9 +1516,20 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
                     self?.parent.onMarkLastReadAyah(surahNum, ayahNum)
                 }
 
+                var actions = [playAction, bookmarkAction, lastReadAction]
+                if QuranSajdahCatalog.isSajdah(surah: surahNum, ayah: ayahNum) {
+                    let sajdahAction = UIAction(
+                        title: "Sajdah al-Tilawah Du'a",
+                        image: UIImage(systemName: "hands.sparkles")
+                    ) { _ in
+                        self?.parent.onShowSajdahGuide()
+                    }
+                    actions.append(sajdahAction)
+                }
+
                 return UIMenu(
                     title: "\(surahTitle) • Ayah \(ayahNum)",
-                    children: [playAction, bookmarkAction, lastReadAction]
+                    children: actions
                 )
             }
         }
@@ -1754,6 +1766,7 @@ struct QuranReaderView: View {
     @State private var isShowingPaceSheet: Bool = false
     @State private var isShowingSurahJumpSheet: Bool = false
     @State private var isShowingJuzJumpSheet: Bool = false
+    @State private var isShowingSajdahGuideSheet: Bool = false
     @State private var quickJumpTab: Int = 0 // 0 = Juz (1-30), 1 = Page (1-604)
     @State private var quickJumpPageText: String = ""
     @State private var surahJumpSearch: String = ""
@@ -1956,6 +1969,9 @@ struct QuranReaderView: View {
                                             ayahNumber: aNum,
                                             scrollFraction: frac
                                         )
+                                    },
+                                    onShowSajdahGuide: {
+                                        isShowingSajdahGuideSheet = true
                                     }
                                 )
                                 .id("continuous-mushaf-\(navigationToken)")
@@ -2145,6 +2161,11 @@ struct QuranReaderView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $isShowingSajdahGuideSheet) {
+            SajdahGuideSheet()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $isShowingPaceSheet) {
             customScrollPaceSheet
                 .presentationDetents([.height(320)])
@@ -2218,13 +2239,13 @@ struct QuranReaderView: View {
 
             Spacer()
 
-            // Center Page / Hizb / Sajdah Pill (Tap to open Page 1-604 Quick-Jump)
-            Button {
-                quickJumpTab = 1
-                quickJumpPageText = "\(pageNum)"
-                isShowingJuzJumpSheet = true
-            } label: {
-                VStack(spacing: 1) {
+            // Center Page / Hizb / Interactive Sajdah Pill
+            VStack(spacing: 1) {
+                Button {
+                    quickJumpTab = 1
+                    quickJumpPageText = "\(pageNum)"
+                    isShowingJuzJumpSheet = true
+                } label: {
                     if quranManager.showPageNumbers {
                         HStack(spacing: 3) {
                             Text("p.\(pageNum)")
@@ -2235,22 +2256,42 @@ struct QuranReaderView: View {
                                 .foregroundStyle(secondaryText)
                         }
                     }
-                    if isSajda {
+                }
+                .buttonStyle(.plain)
+
+                if isSajda {
+                    Button {
+                        isShowingSajdahGuideSheet = true
+                    } label: {
                         Text("Sajdah ۩")
                             .font(.system(size: 9.5, weight: .bold, design: .rounded))
                             .foregroundStyle(warmGold)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
                             .background(warmGold.opacity(0.16), in: Capsule())
-                    } else if quranManager.showHizbInfo {
+                            .overlay(Capsule().stroke(warmGold.opacity(0.45), lineWidth: 0.6))
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            isShowingSajdahGuideSheet = true
+                        } label: {
+                            Label("Sajdah al-Tilawah Du'a", systemImage: "hands.sparkles")
+                        }
+                    }
+                } else if quranManager.showHizbInfo {
+                    Button {
+                        quickJumpTab = 1
+                        quickJumpPageText = "\(pageNum)"
+                        isShowingJuzJumpSheet = true
+                    } label: {
                         Text("Hizb \(hizbNum)")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(secondaryText.opacity(0.85))
                     }
+                    .buttonStyle(.plain)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
 
             Spacer()
 
@@ -2463,13 +2504,25 @@ struct QuranReaderView: View {
                                 }
 
                                 if QuranSajdahCatalog.isSajdah(surah: surah.number, ayah: ayah.number) || ayah.isSajda {
-                                    Text("Sajdah ۩")
-                                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                                        .foregroundStyle(cartoucheGold)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 2.5)
-                                        .background(cartoucheGold.opacity(0.15), in: Capsule())
-                                        .overlay(Capsule().stroke(cartoucheGold.opacity(0.45), lineWidth: 0.7))
+                                    Button {
+                                        isShowingSajdahGuideSheet = true
+                                    } label: {
+                                        Text("Sajdah ۩")
+                                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                            .foregroundStyle(cartoucheGold)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2.5)
+                                            .background(cartoucheGold.opacity(0.15), in: Capsule())
+                                            .overlay(Capsule().stroke(cartoucheGold.opacity(0.45), lineWidth: 0.7))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        Button {
+                                            isShowingSajdahGuideSheet = true
+                                        } label: {
+                                            Label("Sajdah al-Tilawah Du'a", systemImage: "hands.sparkles")
+                                        }
+                                    }
                                 }
 
                                 Spacer()

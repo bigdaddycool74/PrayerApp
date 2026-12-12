@@ -28,4 +28,52 @@ enum QuranSajdahCatalog {
     static func isSajdah(surah: Int, ayah: Int) -> Bool {
         verses.contains(VerseKey(surah: surah, ayah: ayah))
     }
+
+    // MARK: - Authentic Sajdah al-Tilawah Supplications
+
+    struct Supplication: Identifiable, Hashable {
+        let id: String
+        let label: String
+        let arabic: String
+        let transliteration: String
+        let translation: String
+        let source: String
+    }
+
+    static let guideTitle = "Sajdah al-Tilawah"
+    static let guideSubtitle = "Prostration of Recitation"
+    static let rulingNote = "Perform one prostration (say Allahu Akbar going down; no tashahhud or taslim required)."
+
+    static let primaryDua = Supplication(
+        id: "sajdah_primary",
+        label: "Primary Authentic Du'a",
+        arabic: "سَجَدَ وَجْهِيَ لِلَّذِي خَلَقَهُ، وَشَقَّ سَمْعَهُ وَبَصَرَهُ بِحَوْلِهِ وَقُوَّتِهِ، فَتَبَارَكَ اللَّهُ أَحْسَنُ الْخَالِقِينَ",
+        transliteration: "Sajada wajhiya lilladhi khalaqahu, wa shaqqa sam'ahu wa basarahu bi-hawlihi wa quwwatihi, fatabarakAllahu ahsanul-khaliqin.",
+        translation: "\"My face has prostrated to the One Who created it, and brought forth its hearing and sight by His might and power. So blessed is Allah, the Best of Creators.\"",
+        source: "Sunan Abi Dawud 1414 • Jami' at-Tirmidhi 580"
+    )
+
+    static let additionalDua = Supplication(
+        id: "sajdah_additional",
+        label: "Additional Authentic Du'a",
+        arabic: "اللَّهُمَّ اكْتُبْ لِي بِهَا عِنْدَكَ أَجْرًا، وَضَعْ عَنِّي بِهَا وِزْرًا، وَاجْعَلْهَا لِي عِنْدَكَ ذُخْرًا، وَتَقَبَّلْهَا مِنِّي كَمَا تَقَبَّلْتَهَا مِنْ عَبْدِكَ دَاوُدَ",
+        transliteration: "Allahummaktub li biha 'indaka ajran, wa da' 'anni biha wizran, waj'alha li 'indaka dhukhran, wa taqabbalha minni kama taqabbaltaha min 'abdika Dawud.",
+        translation: "\"O Allah, record for me a reward with You through it, remove from me a burden through it, make it a treasure stored for me with You, and accept it from me just as You accepted it from Your servant Dawud.\"",
+        source: "Jami' at-Tirmidhi 579 • Sunan Ibn Majah 1053"
+    )
+
+    static let standardTasbih = Supplication(
+        id: "sajdah_tasbih",
+        label: "Standard Tasbih Option (3×)",
+        arabic: "سُبْحَانَ رَبِّيَ الأَعْلَى",
+        transliteration: "Subhana Rabbiyal-A'la (3×)",
+        translation: "\"Glory be to my Lord, the Most High.\"",
+        source: "Sahih Muslim 772"
+    )
+
+    static let allSupplications: [Supplication] = [
+        primaryDua,
+        additionalDua,
+        standardTasbih
+    ]
 }
