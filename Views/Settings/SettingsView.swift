@@ -4,6 +4,7 @@ import UIKit
 enum SettingsSectionDestination: Hashable {
     case notifications
     case athanVoice
+    case liveActivity
     case quran
     case quranFont
     case quranTafsir
@@ -21,6 +22,7 @@ struct SettingsView: View {
     @EnvironmentObject private var notificationManager: NotificationManager
     @EnvironmentObject private var quranManager: QuranManager
     @EnvironmentObject private var audioManager: QuranAudioManager
+    @EnvironmentObject private var liveActivityManager: LiveActivityManager
     @Environment(\.colorScheme) private var systemScheme
 
     @State private var navigationPath: [SettingsSectionDestination] = []
@@ -55,13 +57,27 @@ struct SettingsView: View {
                     .padding(.top, 8)
 
                     // Clickable Category Rows (Fits on a single screen without scrolling)
-                    VStack(spacing: 12) {
+                    VStack(spacing: 10) {
                         settingsCategoryRow(
                             destination: .notifications,
                             icon: "bell.badge.fill",
                             title: "Notifications & Athan",
                             subtitle: notificationManager.isPrayerNotificationsEnabled
                                 ? "On • \(notificationManager.selectedReciter.displayName)"
+                                : "Off",
+                            card: card,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            border: border,
+                            accent: accent
+                        )
+
+                        settingsCategoryRow(
+                            destination: .liveActivity,
+                            icon: "platter.filled.top.iphone",
+                            title: "Dynamic Island & Live Activity",
+                            subtitle: liveActivityManager.isLiveActivityEnabled
+                                ? "On • \(liveActivityManager.leadMinutes)m before, \(liveActivityManager.postMinutes)m after"
                                 : "Off",
                             card: card,
                             primaryText: primaryText,
@@ -236,10 +252,10 @@ struct SettingsView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(secondaryText.opacity(0.6))
             }
-            .padding(16)
-            .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(14)
+            .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(border, lineWidth: 1)
             )
         }
@@ -264,6 +280,8 @@ struct SettingsView: View {
             notificationsSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .athanVoice:
             athanVoiceSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
+        case .liveActivity:
+            liveActivitySubView(bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .quran:
             quranSettingsSubView(isDark: isDark, bg: bg, card: card, primaryText: primaryText, secondaryText: secondaryText, border: border, accent: accent)
         case .quranFont:
@@ -501,6 +519,206 @@ struct SettingsView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .stroke(border, lineWidth: 1)
         )
+    }
+
+    // MARK: - 1b2. Dynamic Island & Live Activity Sub-View
+
+    private func liveActivitySubView(
+        bg: Color,
+        card: Color,
+        primaryText: Color,
+        secondaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        ZStack {
+            bg.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    // Master Toggle + Timing Window Steppers
+                    VStack(spacing: 6) {
+                        Toggle(isOn: $liveActivityManager.isLiveActivityEnabled) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Enable Live Activity Countdown")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(primaryText)
+                                Text("Show a live prayer countdown on your Lock Screen & Dynamic Island")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+                        }
+                        .tint(accent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+
+                        Divider()
+                            .overlay(border)
+                            .padding(.vertical, 4)
+
+                        // Show Before Prayer Stepper (5 to 60 min in 5 min steps)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Show Before Prayer")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Text("Start countdown before prayer arrives")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+
+                            Spacer()
+
+                            HStack(spacing: 10) {
+                                Button {
+                                    withAnimation(.snappy(duration: 0.18)) {
+                                        liveActivityManager.leadMinutes = max(5, liveActivityManager.leadMinutes - 5)
+                                    }
+                                } label: {
+                                    Image(systemName: "minus")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(liveActivityManager.leadMinutes <= 5 ? secondaryText.opacity(0.35) : primaryText)
+                                        .frame(width: 32, height: 32)
+                                        .background(primaryText.opacity(0.07), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(liveActivityManager.leadMinutes <= 5)
+
+                                Text("\(liveActivityManager.leadMinutes) min")
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(accent)
+                                    .frame(minWidth: 50)
+                                    .contentTransition(.numericText())
+
+                                Button {
+                                    withAnimation(.snappy(duration: 0.18)) {
+                                        liveActivityManager.leadMinutes = min(60, liveActivityManager.leadMinutes + 5)
+                                    }
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(liveActivityManager.leadMinutes >= 60 ? secondaryText.opacity(0.35) : primaryText)
+                                        .frame(width: 32, height: 32)
+                                        .background(primaryText.opacity(0.07), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(liveActivityManager.leadMinutes >= 60)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .disabled(!liveActivityManager.isLiveActivityEnabled)
+                        .opacity(liveActivityManager.isLiveActivityEnabled ? 1.0 : 0.45)
+
+                        Divider()
+                            .overlay(border)
+                            .padding(.vertical, 2)
+
+                        // Hide After Prayer Stepper (0 to 30 min in 5 min steps)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Hide After Prayer")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Text("Auto-dismiss after prayer time arrives")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+
+                            Spacer()
+
+                            HStack(spacing: 10) {
+                                Button {
+                                    withAnimation(.snappy(duration: 0.18)) {
+                                        liveActivityManager.postMinutes = max(0, liveActivityManager.postMinutes - 5)
+                                    }
+                                } label: {
+                                    Image(systemName: "minus")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(liveActivityManager.postMinutes <= 0 ? secondaryText.opacity(0.35) : primaryText)
+                                        .frame(width: 32, height: 32)
+                                        .background(primaryText.opacity(0.07), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(liveActivityManager.postMinutes <= 0)
+
+                                Text("\(liveActivityManager.postMinutes) min")
+                                    .font(.subheadline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(accent)
+                                    .frame(minWidth: 50)
+                                    .contentTransition(.numericText())
+
+                                Button {
+                                    withAnimation(.snappy(duration: 0.18)) {
+                                        liveActivityManager.postMinutes = min(30, liveActivityManager.postMinutes + 5)
+                                    }
+                                } label: {
+                                    Image(systemName: "plus")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(liveActivityManager.postMinutes >= 30 ? secondaryText.opacity(0.35) : primaryText)
+                                        .frame(width: 32, height: 32)
+                                        .background(primaryText.opacity(0.07), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(liveActivityManager.postMinutes >= 30)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .disabled(!liveActivityManager.isLiveActivityEnabled)
+                        .opacity(liveActivityManager.isLiveActivityEnabled ? 1.0 : 0.45)
+                    }
+                    .padding(12)
+                    .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(border, lineWidth: 1)
+                    )
+
+                    // Compact "Preview on Lock Screen" Card
+                    VStack(alignment: .leading, spacing: 10) {
+                        Button {
+                            liveActivityManager.startPreview(
+                                prayerManager: prayerManager,
+                                locationManager: locationManager
+                            )
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "lock.iphone")
+                                    .font(.subheadline.weight(.bold))
+                                Text("Preview on Lock Screen")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        if let status = liveActivityManager.statusMessage {
+                            Text(status)
+                                .font(.caption)
+                                .foregroundStyle(secondaryText)
+                                .multilineTextAlignment(.leading)
+                        } else {
+                            Text("Starts a live preview for the upcoming prayer so you can lock your iPhone and verify the Lock Screen banner & Dynamic Island right away.")
+                                .font(.caption2)
+                                .foregroundStyle(secondaryText)
+                        }
+                    }
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(border, lineWidth: 1)
+                    )
+                }
+                .padding(20)
+            }
+        }
+        .navigationTitle("Dynamic Island & Live Activity")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - 1c. Quran & Audio Settings Sub-View
@@ -1739,5 +1957,6 @@ struct SettingsView: View {
         .environmentObject(NotificationManager())
         .environmentObject(QuranManager())
         .environmentObject(QuranAudioManager())
+        .environmentObject(LiveActivityManager())
 }
 #endif

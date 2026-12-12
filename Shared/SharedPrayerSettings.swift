@@ -25,6 +25,9 @@ struct SharedPrayerSnapshot: Codable, Equatable {
     var showEventNewYearAshura: Bool = true
     var showJumuahOnFridays: Bool = true
     var showAlKahfFridayShortcut: Bool = true
+    var isLiveActivityEnabled: Bool = true
+    var liveActivityLeadMinutes: Int = 30
+    var liveActivityPostMinutes: Int = 10
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
 
     enum CodingKeys: String, CodingKey {
@@ -45,6 +48,9 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         case showEventNewYearAshura
         case showJumuahOnFridays
         case showAlKahfFridayShortcut
+        case isLiveActivityEnabled
+        case liveActivityLeadMinutes
+        case liveActivityPostMinutes
         case updatedAt
     }
 
@@ -66,6 +72,9 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         showEventNewYearAshura: Bool = true,
         showJumuahOnFridays: Bool = true,
         showAlKahfFridayShortcut: Bool = true,
+        isLiveActivityEnabled: Bool = true,
+        liveActivityLeadMinutes: Int = 30,
+        liveActivityPostMinutes: Int = 10,
         updatedAt: Date = Date(timeIntervalSince1970: 0)
     ) {
         self.latitude = latitude
@@ -85,6 +94,9 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         self.showEventNewYearAshura = showEventNewYearAshura
         self.showJumuahOnFridays = showJumuahOnFridays
         self.showAlKahfFridayShortcut = showAlKahfFridayShortcut
+        self.isLiveActivityEnabled = isLiveActivityEnabled
+        self.liveActivityLeadMinutes = max(5, min(60, liveActivityLeadMinutes))
+        self.liveActivityPostMinutes = max(0, min(30, liveActivityPostMinutes))
         self.updatedAt = updatedAt
     }
 
@@ -108,6 +120,11 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         showEventNewYearAshura = try container.decodeIfPresent(Bool.self, forKey: .showEventNewYearAshura) ?? true
         showJumuahOnFridays = try container.decodeIfPresent(Bool.self, forKey: .showJumuahOnFridays) ?? true
         showAlKahfFridayShortcut = try container.decodeIfPresent(Bool.self, forKey: .showAlKahfFridayShortcut) ?? true
+        isLiveActivityEnabled = try container.decodeIfPresent(Bool.self, forKey: .isLiveActivityEnabled) ?? true
+        let rawLead = try container.decodeIfPresent(Int.self, forKey: .liveActivityLeadMinutes) ?? 30
+        liveActivityLeadMinutes = max(5, min(60, rawLead))
+        let rawPost = try container.decodeIfPresent(Int.self, forKey: .liveActivityPostMinutes) ?? 10
+        liveActivityPostMinutes = max(0, min(30, rawPost))
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 1)
     }
 
@@ -129,7 +146,10 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         showEventMonThuFasts == other.showEventMonThuFasts &&
         showEventNewYearAshura == other.showEventNewYearAshura &&
         showJumuahOnFridays == other.showJumuahOnFridays &&
-        showAlKahfFridayShortcut == other.showAlKahfFridayShortcut
+        showAlKahfFridayShortcut == other.showAlKahfFridayShortcut &&
+        isLiveActivityEnabled == other.isLiveActivityEnabled &&
+        liveActivityLeadMinutes == other.liveActivityLeadMinutes &&
+        liveActivityPostMinutes == other.liveActivityPostMinutes
     }
 }
 

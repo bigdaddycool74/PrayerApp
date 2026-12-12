@@ -55,5 +55,8 @@ struct PrayerWidgetsBundle: WidgetBundle {
         PrayerTimesWidget()
         PrayerCheckInSmallWidget()
         PrayerCheckInMediumWidget()
+        #if canImport(ActivityKit)
+        PrayerLiveActivity()
+        #endif
     }
 }
