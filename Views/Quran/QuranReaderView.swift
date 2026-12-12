@@ -2240,31 +2240,64 @@ struct QuranReaderView: View {
             ]
         )
         let boldSurahTitle = (try? AttributedString(titleNS, including: \.uiKit)) ?? AttributedString(surah.arabicName)
+        let cartoucheGold = Color(red: 0.831, green: 0.686, blue: 0.216)
 
         return ScrollViewReader { proxy in
             ScrollView(showsIndicators: true) {
                 LazyVStack(spacing: 12) {
-                    VStack(spacing: 6) {
-                        Text(boldSurahTitle)
-                            .multilineTextAlignment(.center)
+                    VStack(spacing: 10) {
+                        HStack(spacing: 10) {
+                            EightPointStar()
+                                .stroke(cartoucheGold.opacity(0.45), lineWidth: 1)
+                                .background(EightPointStar().fill(cartoucheGold.opacity(0.14)))
+                                .frame(width: 18, height: 18)
+
+                            Text(boldSurahTitle)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.55)
+
+                            EightPointStar()
+                                .stroke(cartoucheGold.opacity(0.45), lineWidth: 1)
+                                .background(EightPointStar().fill(cartoucheGold.opacity(0.14)))
+                                .frame(width: 18, height: 18)
+                        }
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 10)
+                        .background(cartoucheGold.opacity(0.06), in: CartoucheShape())
+                        .overlay(
+                            CartoucheShape()
+                                .stroke(cartoucheGold.opacity(0.45), lineWidth: 1.2)
+                        )
+                        .overlay(
+                            CartoucheShape()
+                                .stroke(cartoucheGold.opacity(0.24), lineWidth: 0.65)
+                                .padding(4)
+                        )
+
+                        IslamicGeometricDivider(color: cartoucheGold.opacity(0.85))
+                            .frame(maxWidth: 220)
+
                         Text("\(surah.englishName) — \(surah.englishTranslation)")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(secondaryText)
+
                         if surah.showsBismillahHeader {
                             Text(quranManager.scriptStyle.usesIndoPakText
                                  ? "بِسۡمِ اللهِ الرَّحۡمٰنِ الرَّحِيۡمِ"
                                  : "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ")
                                 .font(quranManager.scriptStyle.swiftUIFont(size: CGFloat(max(24, quranManager.fontSize - 2))))
                                 .foregroundStyle(accent)
-                                .padding(.top, 4)
+                                .padding(.top, 2)
                         }
                     }
                     .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 16)
                     .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(border, lineWidth: 1)
+                            .stroke(cartoucheGold.opacity(0.22), lineWidth: 1)
                     )
 
                     ForEach(surah.ayahs) { ayah in
