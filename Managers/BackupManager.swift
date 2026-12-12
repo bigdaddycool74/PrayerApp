@@ -175,7 +175,7 @@ enum BackupManager {
         prayerManager.showJumuahOnFridays = restoredSnapshot.showJumuahOnFridays
         prayerManager.showAlKahfFridayShortcut = restoredSnapshot.showAlKahfFridayShortcut
 
-        if let parsedAppearance = AppAppearanceMode(rawValue: restoredSnapshot.appearanceModeRawValue) {
+        if let parsedAppearance = AppearanceMode(rawValue: restoredSnapshot.appearanceModeRawValue) {
             themeManager.appearanceMode = parsedAppearance
         }
         if let parsedAccent = AccentTheme(rawValue: restoredSnapshot.accentThemeRawValue) {
