@@ -43,7 +43,7 @@ struct InteractiveSmallPrayerCheckInView: View {
     }
 
     private var loggedCount: Int {
-        obligatoryRows.filter { entry.completedToday.contains($0.slot.rawValue) }.count
+        obligatoryRows.filter { $0.time <= entry.date && entry.completedToday.contains($0.slot.rawValue) }.count
     }
 
     var body: some View {
@@ -78,7 +78,8 @@ struct InteractiveSmallPrayerCheckInView: View {
             // 5 Obligatory Interactive Prayer Rows
             VStack(spacing: 2.5) {
                 ForEach(obligatoryRows) { row in
-                    let isDone = entry.completedToday.contains(row.slot.rawValue)
+                    let isFuture = row.time > entry.date
+                    let isDone = !isFuture && entry.completedToday.contains(row.slot.rawValue)
                     let isCurrent = row.isCurrent
 
                     Button(intent: TogglePrayerCompletionIntent(prayer: row.slot)) {
@@ -86,7 +87,7 @@ struct InteractiveSmallPrayerCheckInView: View {
                             ZStack {
                                 Circle()
                                     .stroke(
-                                        isDone ? accent : secondaryText.opacity(0.45),
+                                        isDone ? accent : secondaryText.opacity(isFuture ? 0.30 : 0.45),
                                         lineWidth: 1.4
                                     )
                                     .frame(width: 14, height: 14)
@@ -140,6 +141,8 @@ struct InteractiveSmallPrayerCheckInView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .disabled(isFuture)
+                    .opacity(isFuture ? 0.45 : 1.0)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .center)
@@ -201,7 +204,7 @@ struct InteractiveMediumPrayerCheckInView: View {
     }
 
     private var loggedCount: Int {
-        obligatoryRows.filter { entry.completedToday.contains($0.slot.rawValue) }.count
+        obligatoryRows.filter { $0.time <= entry.date && entry.completedToday.contains($0.slot.rawValue) }.count
     }
 
     private var windowProgress: Double {
@@ -299,7 +302,8 @@ struct InteractiveMediumPrayerCheckInView: View {
 
                 VStack(spacing: 2.5) {
                     ForEach(obligatoryRows) { row in
-                        let isDone = entry.completedToday.contains(row.slot.rawValue)
+                        let isFuture = row.time > entry.date
+                        let isDone = !isFuture && entry.completedToday.contains(row.slot.rawValue)
                         let isCurrent = row.isCurrent
 
                         Button(intent: TogglePrayerCompletionIntent(prayer: row.slot)) {
@@ -307,7 +311,7 @@ struct InteractiveMediumPrayerCheckInView: View {
                                 ZStack {
                                     Circle()
                                         .stroke(
-                                            isDone ? accent : secondaryText.opacity(0.45),
+                                            isDone ? accent : secondaryText.opacity(isFuture ? 0.30 : 0.45),
                                             lineWidth: 1.4
                                         )
                                         .frame(width: 15, height: 15)
@@ -361,6 +365,8 @@ struct InteractiveMediumPrayerCheckInView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .disabled(isFuture)
+                        .opacity(isFuture ? 0.45 : 1.0)
                     }
                 }
             }

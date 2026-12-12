@@ -6,6 +6,7 @@ struct PrayerView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var notificationManager: NotificationManager
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     @Binding var selectedTab: AppTab
 
@@ -82,6 +83,14 @@ struct PrayerView: View {
             }
         } message: {
             Text("Prayer Times notifications are turned off in Settings.")
+        }
+        .onAppear {
+            prayerManager.reloadCompletionLogFromSharedStore()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                prayerManager.reloadCompletionLogFromSharedStore()
+            }
         }
     }
 

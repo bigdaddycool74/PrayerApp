@@ -322,7 +322,7 @@ struct SharedPrayerCompletionRecord: Codable, Equatable {
 /// between the main Prayer tab and interactive Home Screen widgets.
 enum SharedPrayerCompletionStore {
     private static let legacyStandardKey = "prayer_completion_log_v1"
-    private static let legacyMigratedFlagKey = "prayer_completion_legacy_migrated_v1"
+    private static let legacyMigratedFlagKey = "prayer_completion_legacy_migrated_v2"
     private static let recordKey = "shared_prayer_completion_record_v1"
     private static let sharedContainerFileName = "prayer_completion_log_v1.json"
     private static let ubiquitousKVStoreKey = "prayerapp.widget.completionRecord.v1.json"
@@ -405,11 +405,11 @@ enum SharedPrayerCompletionStore {
     static func loadLog() -> [String: Set<String>] {
         var candidates: [SharedPrayerCompletionRecord] = []
 
-        // Channel 1: App Group Shared Container JSON File
+        // Channel 1: App Group Shared Container JSON File (uncached so cross-process widget writes are immediately visible)
         for groupID in SharedAppGroup.candidateGroupIDs {
             if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
                 let fileURL = containerURL.appendingPathComponent(sharedContainerFileName)
-                if let data = try? Data(contentsOf: fileURL),
+                if let data = try? Data(contentsOf: fileURL, options: .uncached),
                    let decoded = try? JSONDecoder().decode(SharedPrayerCompletionRecord.self, from: data) {
                     candidates.append(decoded)
                 }
