@@ -26,6 +26,10 @@ final class LocationManager: NSObject, ObservableObject {
     /// Great-circle Qibla bearing in degrees from True North for the current coordinates.
     @Published private(set) var qiblaBearing: Double = 58.4
 
+    /// Callback invoked immediately on any live or background significant location change
+    /// so prayer times, widgets, and the rolling notification queue refresh automatically.
+    var onLocationChanged: ((CLLocationCoordinate2D) -> Void)?
+
     // MARK: - Constants
 
     /// Kaaba coordinates in Mecca, Saudi Arabia.
@@ -89,6 +93,9 @@ final class LocationManager: NSObject, ObservableObject {
 
     func startTracking() {
         clManager.startUpdatingLocation()
+        if CLLocationManager.significantLocationChangeMonitoringAvailable() {
+            clManager.startMonitoringSignificantLocationChanges()
+        }
         if CLLocationManager.headingAvailable() {
             clManager.startUpdatingHeading()
         }
@@ -191,7 +198,12 @@ extension LocationManager: CLLocationManagerDelegate {
             self.isUsingFallback = false
             self.coordinates = latest.coordinate
             self.qiblaBearing = Self.calculateGreatCircleQibla(from: latest.coordinate)
+            SharedPrayerStore.update {
+                $0.latitude = latest.coordinate.latitude
+                $0.longitude = latest.coordinate.longitude
+            }
             self.reverseGeocode(latest)
+            self.onLocationChanged?(latest.coordinate)
         }
     }
 

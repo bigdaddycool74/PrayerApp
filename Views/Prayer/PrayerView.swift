@@ -5,7 +5,10 @@ struct PrayerView: View {
     @EnvironmentObject private var prayerManager: PrayerManager
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var notificationManager: NotificationManager
+    @EnvironmentObject private var quranManager: QuranManager
     @Environment(\.colorScheme) private var systemScheme
+
+    private let warmGold = Color(red: 0.831, green: 0.686, blue: 0.216) // #D4AF37
     @Environment(\.scenePhase) private var scenePhase
 
     @Binding var selectedTab: AppTab
@@ -105,7 +108,7 @@ struct PrayerView: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text(prayerManager.currentActivePrayer.rawValue)
+                Text(prayerManager.displayName(for: prayerManager.currentActivePrayer, on: Date()))
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .foregroundStyle(primaryText)
 
@@ -137,37 +140,72 @@ struct PrayerView: View {
             .padding(.bottom, 2)
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                let countdown = formattedCountdown(until: prayerManager.nextPrayerTimestamp, now: context.date)
+                let now = context.date
+                let isFasting = prayerManager.isFastingDay(now)
+                let isSuhoorMode = isFasting && prayerManager.nextUpcomingPrayer == .fajr
+                let isIftarMode = isFasting
+                    && now < prayerManager.todayMaghribTimestamp
+                    && [.fajr, .sunrise, .dhuhr, .asr].contains(prayerManager.currentActivePrayer)
+
+                let targetTimestamp: Date = isIftarMode
+                    ? prayerManager.todayMaghribTimestamp
+                    : prayerManager.nextPrayerTimestamp
+                let countdown = formattedCountdown(until: targetTimestamp, now: now)
+                let highlightColor = (isSuhoorMode || isIftarMode) ? warmGold : accent
 
                 HStack {
                     Label {
-                        Text("Next: ")
-                            .foregroundStyle(secondaryText) +
-                        Text(prayerManager.nextUpcomingPrayer.rawValue)
-                            .foregroundStyle(primaryText)
-                            .fontWeight(.semibold) +
-                        Text(" in ")
-                            .foregroundStyle(secondaryText) +
-                        Text(countdown)
-                            .foregroundStyle(accent)
-                            .fontWeight(.semibold)
-                            .monospacedDigit()
+                        if isSuhoorMode {
+                            Text("Suhoor Ends (Fajr) ")
+                                .foregroundStyle(warmGold)
+                                .fontWeight(.semibold) +
+                            Text("in ")
+                                .foregroundStyle(secondaryText) +
+                            Text(countdown)
+                                .foregroundStyle(warmGold)
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                        } else if isIftarMode {
+                            Text("Iftar (Maghrib) ")
+                                .foregroundStyle(warmGold)
+                                .fontWeight(.semibold) +
+                            Text("in ")
+                                .foregroundStyle(secondaryText) +
+                            Text(countdown)
+                                .foregroundStyle(warmGold)
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                        } else {
+                            Text("Next: ")
+                                .foregroundStyle(secondaryText) +
+                            Text(prayerManager.displayName(for: prayerManager.nextUpcomingPrayer, on: targetTimestamp))
+                                .foregroundStyle(primaryText)
+                                .fontWeight(.semibold) +
+                            Text(" in ")
+                                .foregroundStyle(secondaryText) +
+                            Text(countdown)
+                                .foregroundStyle(accent)
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                        }
                     } icon: {
-                        Image(systemName: "clock.fill")
+                        Image(systemName: (isSuhoorMode || isIftarMode) ? "moon.stars.fill" : "clock.fill")
                             .font(.caption)
-                            .foregroundStyle(accent)
+                            .foregroundStyle(highlightColor)
                     }
                     .font(.subheadline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: countdown)
 
                     Spacer()
 
-                    Text(prayerManager.formattedTime(prayerManager.nextPrayerTimestamp))
+                    Text(prayerManager.formattedTime(targetTimestamp))
                         .font(.caption.monospacedDigit().weight(.medium))
-                        .foregroundStyle(secondaryText)
+                        .foregroundStyle((isSuhoorMode || isIftarMode) ? warmGold.opacity(0.90) : secondaryText)
                         .contentTransition(.numericText())
-                        .animation(.snappy, value: prayerManager.nextPrayerTimestamp)
+                        .animation(.snappy, value: targetTimestamp)
                 }
             }
         }
@@ -296,7 +334,32 @@ struct PrayerView: View {
                 }
                 .frame(height: 18)
 
-                if let event = activeEvent {
+                let showFridayKahf = prayerManager.isFriday(prayerManager.selectedDate) && prayerManager.showAlKahfFridayShortcut
+                if showFridayKahf {
+                    Button {
+                        quranManager.pendingSurahToOpen = 18
+                        withAnimation(.snappy(duration: 0.25)) {
+                            selectedTab = .quran
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(warmGold)
+                            Text("Jumu'ah • Read Surah Al-Kahf →")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(isDark ? Color(red: 0.94, green: 0.80, blue: 0.36) : Color(red: 0.62, green: 0.48, blue: 0.08))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 20)
+                        .background(Capsule().fill(warmGold.opacity(isDark ? 0.16 : 0.13)))
+                        .overlay(Capsule().stroke(warmGold.opacity(0.45), lineWidth: 0.8))
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else if let event = activeEvent {
                     hijriEventPill(event: event, isDark: isDark)
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
@@ -501,7 +564,7 @@ struct PrayerView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(item.slot.rawValue)
+                    Text(prayerManager.displayName(for: item.slot, on: prayerManager.selectedDate))
                         .font(.body.weight(isHighlighted ? .semibold : .regular))
                         .foregroundStyle(isHighlighted ? primaryText : primaryText.opacity(0.82))
 
@@ -733,5 +796,6 @@ struct PrayerView: View {
         .environmentObject(PrayerManager())
         .environmentObject(ThemeManager())
         .environmentObject(NotificationManager())
+        .environmentObject(QuranManager())
 }
 #endif

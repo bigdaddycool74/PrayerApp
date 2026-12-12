@@ -102,7 +102,7 @@ private struct AccessoryRectangularPrayerView: View {
                 Image(systemName: entry.nextPrayer.systemIcon)
                     .font(.system(size: 12, weight: .semibold))
                     .widgetAccentable()
-                Text(entry.nextPrayer.displayName)
+                Text(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .widgetAccentable()
                     .lineLimit(1)
@@ -163,7 +163,7 @@ private struct AccessoryCircularPrayerView: View {
                     .font(.system(size: 10, weight: .semibold))
                     .widgetAccentable()
 
-                Text(entry.nextPrayer.displayName)
+                Text(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -184,7 +184,7 @@ private struct AccessoryInlinePrayerView: View {
     let entry: PrayerWidgetEntry
 
     var body: some View {
-        Text("\(entry.nextPrayer.displayName) • \(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime))")
+        Text("\(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays)) • \(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime))")
     }
 }
 
@@ -237,7 +237,7 @@ private struct SmallPrayerWidgetView: View {
                                     .fill(accent)
                                     .frame(width: 4, height: 4)
                             }
-                            Text(row.slot.displayName)
+                            Text(row.slot.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
                                 .font(.system(size: 11, weight: isHighlighted ? .bold : .medium, design: .rounded))
                                 .foregroundStyle(
                                     row.isNext ? accent :
@@ -269,7 +269,7 @@ private struct SmallPrayerWidgetView: View {
 
             // Live Countdown Footer
             HStack(spacing: 4) {
-                Text("\(entry.nextPrayer.displayName) in")
+                Text("\(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays)) in")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(secondaryText)
                     .lineLimit(1)
@@ -391,7 +391,7 @@ private struct MediumPrayerWidgetView: View {
                     let isAccentHighlight = row.isNext
 
                     VStack(spacing: 4) {
-                        Text(row.slot.displayName)
+                        Text(row.slot.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
                             .font(.system(size: 10, weight: isActive ? .bold : .medium, design: .rounded))
                             .foregroundStyle(
                                 isAccentHighlight ? accent :
@@ -453,7 +453,7 @@ private struct MediumPrayerWidgetView: View {
                 (
                     Text("Next: ")
                         .foregroundStyle(secondaryText) +
-                    Text(entry.nextPrayer.displayName)
+                    Text(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
                         .fontWeight(.bold)
                         .foregroundStyle(primaryText) +
                     Text(" in")

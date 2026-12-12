@@ -23,6 +23,8 @@ struct SharedPrayerSnapshot: Codable, Equatable {
     var showEventWhiteDays: Bool = true
     var showEventMonThuFasts: Bool = true
     var showEventNewYearAshura: Bool = true
+    var showJumuahOnFridays: Bool = true
+    var showAlKahfFridayShortcut: Bool = true
     var updatedAt: Date = Date(timeIntervalSince1970: 0)
 
     enum CodingKeys: String, CodingKey {
@@ -41,6 +43,8 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         case showEventWhiteDays
         case showEventMonThuFasts
         case showEventNewYearAshura
+        case showJumuahOnFridays
+        case showAlKahfFridayShortcut
         case updatedAt
     }
 
@@ -60,6 +64,8 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         showEventWhiteDays: Bool = true,
         showEventMonThuFasts: Bool = true,
         showEventNewYearAshura: Bool = true,
+        showJumuahOnFridays: Bool = true,
+        showAlKahfFridayShortcut: Bool = true,
         updatedAt: Date = Date(timeIntervalSince1970: 0)
     ) {
         self.latitude = latitude
@@ -77,6 +83,8 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         self.showEventWhiteDays = showEventWhiteDays
         self.showEventMonThuFasts = showEventMonThuFasts
         self.showEventNewYearAshura = showEventNewYearAshura
+        self.showJumuahOnFridays = showJumuahOnFridays
+        self.showAlKahfFridayShortcut = showAlKahfFridayShortcut
         self.updatedAt = updatedAt
     }
 
@@ -98,6 +106,8 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         showEventWhiteDays = try container.decodeIfPresent(Bool.self, forKey: .showEventWhiteDays) ?? true
         showEventMonThuFasts = try container.decodeIfPresent(Bool.self, forKey: .showEventMonThuFasts) ?? true
         showEventNewYearAshura = try container.decodeIfPresent(Bool.self, forKey: .showEventNewYearAshura) ?? true
+        showJumuahOnFridays = try container.decodeIfPresent(Bool.self, forKey: .showJumuahOnFridays) ?? true
+        showAlKahfFridayShortcut = try container.decodeIfPresent(Bool.self, forKey: .showAlKahfFridayShortcut) ?? true
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date(timeIntervalSince1970: 1)
     }
 
@@ -117,7 +127,9 @@ struct SharedPrayerSnapshot: Codable, Equatable {
         showEventRamadan == other.showEventRamadan &&
         showEventWhiteDays == other.showEventWhiteDays &&
         showEventMonThuFasts == other.showEventMonThuFasts &&
-        showEventNewYearAshura == other.showEventNewYearAshura
+        showEventNewYearAshura == other.showEventNewYearAshura &&
+        showJumuahOnFridays == other.showJumuahOnFridays &&
+        showAlKahfFridayShortcut == other.showAlKahfFridayShortcut
     }
 }
 
@@ -588,6 +600,13 @@ enum WidgetPrayerSlot: String, CaseIterable, Identifiable {
     var displayName: String { rawValue }
     var isObligatory: Bool { self != .sunrise }
 
+    func displayName(on date: Date, useJumuah: Bool) -> String {
+        if self == .dhuhr && useJumuah && SharedPrayerCalculator.isFriday(date) {
+            return "Jumu'ah"
+        }
+        return rawValue
+    }
+
     var systemIcon: String {
         switch self {
         case .fajr: return "sunrise.fill"
@@ -765,6 +784,10 @@ enum SharedPrayerCalculator {
 
     static func dayKeyString(for date: Date) -> String {
         dayKeyFormatter.string(from: date)
+    }
+
+    static func isFriday(_ date: Date) -> Bool {
+        gregorianCalendar.component(.weekday, from: date) == 6
     }
 
     static func hijriAdjustedDate(for date: Date, dayOffset: Int) -> Date {

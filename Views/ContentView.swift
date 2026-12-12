@@ -4,6 +4,7 @@ enum AppTab: Hashable {
     case prayer
     case qibla
     case quran
+    case adhkar
     case settings
 }
 
@@ -30,6 +31,12 @@ struct ContentView: View {
                     Label("Quran", systemImage: "book.fill")
                 }
                 .tag(AppTab.quran)
+
+            AdhkarView()
+                .tabItem {
+                    Label("Adhkar", systemImage: "hands.sparkles")
+                }
+                .tag(AppTab.adhkar)
 
             SettingsView()
                 .tabItem {

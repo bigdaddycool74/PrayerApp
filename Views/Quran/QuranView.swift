@@ -17,6 +17,7 @@ private struct QuranReaderRoute: Hashable {
 struct QuranView: View {
     @EnvironmentObject private var quranManager: QuranManager
     @EnvironmentObject private var audioManager: QuranAudioManager
+    @EnvironmentObject private var prayerManager: PrayerManager
     @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var systemScheme
 
@@ -281,7 +282,18 @@ struct QuranView: View {
                 audioManager.registerSurahs(quranManager.surahs)
             }
             audioManager.refreshDownloadedIndex()
+            consumePendingSurahJump()
         }
+        .onChange(of: quranManager.pendingSurahToOpen) { _, _ in
+            consumePendingSurahJump()
+        }
+    }
+
+    private func consumePendingSurahJump() {
+        guard let target = quranManager.pendingSurahToOpen else { return }
+        quranManager.pendingSurahToOpen = nil
+        activeSegment = .surahs
+        readerRoute = QuranReaderRoute(surahNumber: target, startAyah: 1, scrollFraction: 0)
     }
 
     // MARK: - Continue Reading Hero Card
@@ -423,12 +435,35 @@ struct QuranView: View {
 
     private func surahListHeader(primaryText: Color, secondaryText: Color) -> some View {
         let playing = audioManager.currentSurahNumber.flatMap { quranManager.surah(number: $0) }
-        return SurahCartoucheHeader(
-            arabicTitle: playing?.arabicName ?? "القرآن الكريم",
-            subtitle: playing.map { "NOW RECITING • \($0.englishName.uppercased())" } ?? "114 SURAHS",
-            textColor: primaryText,
-            secondaryColor: secondaryText
-        )
+        let showFridayKahf = prayerManager.isFriday(Date()) && prayerManager.showAlKahfFridayShortcut
+
+        return VStack(spacing: 6) {
+            SurahCartoucheHeader(
+                arabicTitle: playing?.arabicName ?? "القرآن الكريم",
+                subtitle: playing.map { "NOW RECITING • \($0.englishName.uppercased())" } ?? "114 SURAHS",
+                textColor: primaryText,
+                secondaryColor: secondaryText
+            )
+
+            if showFridayKahf {
+                Button {
+                    readerRoute = QuranReaderRoute(surahNumber: 18, startAyah: 1, scrollFraction: 0)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 9.5, weight: .bold))
+                        Text("Al-Kahf →")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                    }
+                    .foregroundStyle(warmGold)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 4)
+                    .background(warmGold.opacity(0.14), in: Capsule())
+                    .overlay(Capsule().stroke(warmGold.opacity(0.42), lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+            }
+        }
         .padding(.top, 4)
         .padding(.bottom, 6)
     }

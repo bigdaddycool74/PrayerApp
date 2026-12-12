@@ -21,6 +21,15 @@ struct PrayerTimesApp: App {
                 .environmentObject(quranAudioManager)
                 .preferredColorScheme(themeManager.appearanceMode.colorScheme)
                 .onAppear {
+                    locationManager.onLocationChanged = { newCoord in
+                        prayerManager.updateCoordinates(
+                            latitude: newCoord.latitude,
+                            longitude: newCoord.longitude
+                        )
+                        Task {
+                            await notificationManager.rescheduleNotifications()
+                        }
+                    }
                     locationManager.requestAccess()
                     prayerManager.updateCoordinates(
                         latitude: locationManager.coordinates.latitude,

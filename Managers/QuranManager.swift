@@ -128,6 +128,8 @@ final class QuranManager: ObservableObject {
     @Published private(set) var lastRead: QuranLastRead = .initial
     @Published private(set) var bookmarks: [QuranBookmark] = []
     @Published private(set) var wirdProgress: QuranWirdProgress = .initial
+    /// One-shot deep-link trigger (e.g., tapping Surah Al-Kahf Friday shortcut from PrayerView).
+    @Published var pendingSurahToOpen: Int? = nil
 
     /// Daily page goal (1...30, default 4 pages/day).
     var dailyPageGoal: Int {

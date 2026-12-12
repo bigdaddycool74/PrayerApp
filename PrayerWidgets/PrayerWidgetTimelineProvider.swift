@@ -17,6 +17,7 @@ struct PrayerWidgetEntry: TimelineEntry {
     let currentWindowStart: Date
     /// Completed obligatory prayer rawValues (e.g. "Fajr", "Dhuhr") for `date`.
     let completedToday: Set<String>
+    let showJumuahOnFridays: Bool
     let appearanceModeRawValue: String
     let accentThemeRawValue: String
 }
@@ -105,6 +106,7 @@ struct PrayerWidgetProvider: TimelineProvider {
                 sunriseTime: date,
                 currentWindowStart: date.addingTimeInterval(-3600),
                 completedToday: completedSet,
+                showJumuahOnFridays: snapshot.showJumuahOnFridays,
                 appearanceModeRawValue: snapshot.appearanceModeRawValue,
                 accentThemeRawValue: snapshot.accentThemeRawValue
             )
@@ -173,6 +175,7 @@ struct PrayerWidgetProvider: TimelineProvider {
             sunriseTime: todayTimes.sunrise,
             currentWindowStart: windowStart,
             completedToday: completedSet,
+            showJumuahOnFridays: snapshot.showJumuahOnFridays,
             appearanceModeRawValue: snapshot.appearanceModeRawValue,
             accentThemeRawValue: snapshot.accentThemeRawValue
         )

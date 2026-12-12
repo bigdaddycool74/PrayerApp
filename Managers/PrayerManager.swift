@@ -211,6 +211,24 @@ final class PrayerManager: ObservableObject {
         }
     }
 
+    /// Display "Jumu'ah" instead of "Dhuhr" on Fridays (default true).
+    @Published var showJumuahOnFridays: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update { $0.showJumuahOnFridays = self.showJumuahOnFridays }
+            }
+        }
+    }
+
+    /// Show Surah Al-Kahf quick shortcuts on Fridays (default true).
+    @Published var showAlKahfFridayShortcut: Bool = true {
+        didSet {
+            if isInitialized {
+                SharedPrayerStore.update({ $0.showAlKahfFridayShortcut = self.showAlKahfFridayShortcut }, reloadWidgets: false)
+            }
+        }
+    }
+
     /// Schedule items for `selectedDate`.
     @Published private(set) var dailySchedule: [ScheduledPrayerItem] = []
 
@@ -222,6 +240,9 @@ final class PrayerManager: ObservableObject {
 
     /// Exact timestamp of the next upcoming prayer.
     @Published private(set) var nextPrayerTimestamp: Date = Date()
+
+    /// Today's Maghrib timestamp (drives the Iftar countdown on fasting days).
+    @Published private(set) var todayMaghribTimestamp: Date = Date()
 
     /// Formatted countdown string (e.g., "7h 24m" or "42m 18s").
     @Published private(set) var countdownText: String = "--h --m"
@@ -289,6 +310,8 @@ final class PrayerManager: ObservableObject {
         self.showEventWhiteDays = saved.showEventWhiteDays
         self.showEventMonThuFasts = saved.showEventMonThuFasts
         self.showEventNewYearAshura = saved.showEventNewYearAshura
+        self.showJumuahOnFridays = saved.showJumuahOnFridays
+        self.showAlKahfFridayShortcut = saved.showAlKahfFridayShortcut
         self.isInitialized = true
 
         loadCompletionLog()
@@ -343,6 +366,33 @@ final class PrayerManager: ObservableObject {
     /// Formatted Umm al-Qura Hijri date string (e.g., "3 Rajab 1448 AH") with moon-sighting offset applied.
     var formattedHijriDate: String {
         formattedHijriDate(for: selectedDate)
+    }
+
+    /// Returns true if `date` (or `selectedDate`) falls on a Friday.
+    func isFriday(_ date: Date? = nil) -> Bool {
+        SharedPrayerCalculator.isFriday(date ?? selectedDate)
+    }
+
+    /// Localized prayer label, substituting "Jumu'ah" for Dhuhr on Fridays when enabled.
+    func displayName(for slot: PrayerSlot, on date: Date? = nil) -> String {
+        if slot == .dhuhr && showJumuahOnFridays && isFriday(date ?? selectedDate) {
+            return "Jumu'ah"
+        }
+        return slot.rawValue
+    }
+
+    /// Returns true when `date` is in Ramadan or matches an enabled White Days / Mon-Thu Sunnah fast.
+    func isFastingDay(_ date: Date = Date()) -> Bool {
+        let adjusted = hijriAdjustedDate(for: date)
+        let comps = hijriCalendar.dateComponents([.month, .day], from: adjusted)
+        if comps.month == 9 {
+            return true
+        }
+        if let event = hijriEvent(for: date),
+           event.category == .whiteDays || event.category == .monThuFast {
+            return true
+        }
+        return false
     }
 
     /// Returns the active Hijri event badge for `date` based on `hijriDayOffset` and enabled toggles.
@@ -516,6 +566,7 @@ final class PrayerManager: ObservableObject {
 
     private func updateLiveHeroState(now: Date) {
         guard let todayTimes = prayerTimes(for: now) else { return }
+        todayMaghribTimestamp = todayTimes.maghrib
 
         let currentAdhan = todayTimes.currentPrayer(at: now)
         let nextAdhan = todayTimes.nextPrayer(at: now)

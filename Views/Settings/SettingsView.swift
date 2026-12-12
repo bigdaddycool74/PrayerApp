@@ -1556,6 +1556,47 @@ struct SettingsView: View {
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .stroke(border, lineWidth: 1)
                     )
+
+                    // Card 3: Friday (Jumu'ah) Mode & Surah Al-Kahf Shortcut
+                    VStack(spacing: 6) {
+                        Toggle(isOn: $prayerManager.showJumuahOnFridays) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Jumu'ah Label on Fridays")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Text("Display Jumu'ah instead of Dhuhr on Prayer tab and widgets")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+                        }
+                        .tint(accent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+
+                        Divider()
+                            .overlay(border)
+                            .padding(.vertical, 2)
+
+                        Toggle(isOn: $prayerManager.showAlKahfFridayShortcut) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Surah Al-Kahf Friday Shortcut")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(primaryText)
+                                Text("Show one-tap Surah Al-Kahf shortcut on Fridays")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                            }
+                        }
+                        .tint(accent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                    }
+                    .padding(12)
+                    .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(border, lineWidth: 1)
+                    )
                 }
                 .padding(20)
             }

@@ -103,7 +103,7 @@ struct InteractiveSmallPrayerCheckInView: View {
                                 }
                             }
 
-                            Text(row.slot.displayName)
+                            Text(row.slot.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
                                 .font(.system(size: 11, weight: isCurrent ? .bold : .semibold, design: .rounded))
                                 .foregroundStyle(
                                     isCurrent ? primaryText :
@@ -230,7 +230,7 @@ struct InteractiveMediumPrayerCheckInView: View {
 
                 Spacer(minLength: 4)
 
-                Text(entry.currentPrayer.displayName)
+                Text(entry.currentPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundStyle(primaryText)
                     .lineLimit(1)
@@ -252,7 +252,7 @@ struct InteractiveMediumPrayerCheckInView: View {
                         Image(systemName: "clock.fill")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(accent)
-                        Text("Next: \(entry.nextPrayer.displayName)")
+                        Text("Next: \(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))")
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .foregroundStyle(secondaryText)
                             .lineLimit(1)
@@ -327,7 +327,7 @@ struct InteractiveMediumPrayerCheckInView: View {
                                     }
                                 }
 
-                                Text(row.slot.displayName)
+                                Text(row.slot.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
                                     .font(.system(size: 11, weight: isCurrent ? .bold : .semibold, design: .rounded))
                                     .foregroundStyle(
                                         isCurrent ? primaryText :
