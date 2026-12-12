@@ -314,7 +314,6 @@ private struct CachedMushafPageContent {
     let offsets: [(ayah: Int, location: Int)]
     let ayahRanges: [Int: NSRange]
     let marginMarkers: [MushafMarginMarker]
-    let sajdahPillRanges: [NSRange]
 }
 
 private final class MushafPageCache {
@@ -362,7 +361,6 @@ private final class MushafPageCache {
         var ayahRanges: [Int: NSRange] = [:]
         ayahRanges.reserveCapacity(chunk.ayahs.count)
         var marginMarkers: [MushafMarginMarker] = []
-        var sajdahPillRanges: [NSRange] = []
 
         let arabicFont = config.style.uiFont(size: CGFloat(config.fontSize))
         let translationPt = CGFloat(max(12, min(28, config.translationFontSize)))
@@ -527,26 +525,6 @@ private final class MushafPageCache {
             let ayahLength = max(0, result.length - ayahStartLocation)
             ayahRanges[ayah.number] = NSRange(location: ayahStartLocation, length: ayahLength)
 
-            // Render interactive right-aligned gold Arabic Sajdah pill on its own compact line below the Arabic verse
-            if QuranSajdahCatalog.isSajdah(surah: surahNumber, ayah: ayah.number) || ayah.isSajda {
-                let pillPara = NSMutableParagraphStyle()
-                pillPara.alignment = .right
-                pillPara.baseWritingDirection = .rightToLeft
-                pillPara.paragraphSpacingBefore = 4
-                pillPara.paragraphSpacing = showsExtraText ? 6 : 8
-
-                result.append(newlineAttr)
-                let pillStart = result.length
-                let pillAttachment = Self.makeSajdahPillAttachment(isDark: config.isDark, screenScale: screenScale)
-                result.append(pillAttachment)
-                let pillRange = NSRange(location: pillStart, length: pillAttachment.length)
-                result.addAttribute(.paragraphStyle, value: pillPara, range: pillRange)
-                sajdahPillRanges.append(pillRange)
-                if !showsExtraText {
-                    result.append(newlineAttr)
-                }
-            }
-
             if config.translationMode.showsTransliteration && !ayah.transliterationText.isEmpty {
                 result.append(newlineAttr)
                 let prefix = config.translationMode.showsTranslation ? "" : "\(ayah.number). "
@@ -566,53 +544,10 @@ private final class MushafPageCache {
             attributed: result,
             offsets: offsets,
             ayahRanges: ayahRanges,
-            marginMarkers: marginMarkers,
-            sajdahPillRanges: sajdahPillRanges
+            marginMarkers: marginMarkers
         )
         set(key, value: built)
         return built
-    }
-
-    private static func makeSajdahPillAttachment(isDark: Bool, screenScale: CGFloat) -> NSAttributedString {
-        let gold = UIColor(red: 0.831, green: 0.686, blue: 0.216, alpha: 1.0)
-        let textColor = isDark ? gold : UIColor(red: 0.62, green: 0.48, blue: 0.08, alpha: 1.0)
-        let fillColor = gold.withAlphaComponent(isDark ? 0.16 : 0.13)
-        let strokeColor = gold.withAlphaComponent(0.48)
-
-        let text = "سجدة" as NSString
-        let font = UIFont.systemFont(ofSize: 12.0, weight: .bold)
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: textColor
-        ]
-        let textSize = text.size(withAttributes: attrs)
-        let padX: CGFloat = 10
-        let padY: CGFloat = 3.5
-        let size = CGSize(width: ceil(textSize.width + padX * 2), height: ceil(textSize.height + padY * 2))
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = max(2.0, screenScale)
-        format.opaque = false
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
-            let path = UIBezierPath(roundedRect: rect, cornerRadius: rect.height / 2)
-            fillColor.setFill()
-            path.fill()
-            strokeColor.setStroke()
-            path.lineWidth = 0.85
-            path.stroke()
-
-            let drawPoint = CGPoint(
-                x: (size.width - textSize.width) / 2,
-                y: (size.height - textSize.height) / 2
-            )
-            text.draw(at: drawPoint, withAttributes: attrs)
-        }
-
-        let attachment = NSTextAttachment()
-        attachment.image = image
-        attachment.bounds = CGRect(origin: CGPoint(x: 0, y: -3), size: size)
-        return NSAttributedString(attachment: attachment)
     }
 }
 
@@ -804,7 +739,6 @@ private final class MushafPageTableCell: UITableViewCell {
     var surahNumber: Int = 1
     var ayahOffsets: [(ayah: Int, location: Int)] = []
     var ayahRanges: [Int: NSRange] = [:]
-    var sajdahPillRanges: [NSRange] = []
 
     // Sleek QuranMajeed-style ornamental page divider shown at the bottom of each Mushaf page (Screen 1)
     private let pageFooterContainer = UIView()
@@ -891,7 +825,6 @@ private final class MushafPageTableCell: UITableViewCell {
         self.surahNumber = surahNumber
         ayahOffsets = content.offsets
         ayahRanges = content.ayahRanges
-        sajdahPillRanges = content.sajdahPillRanges
 
         textView.showsLineSeparators = config.showLineSeparators
         textView.separatorColor = config.isDark
@@ -1576,7 +1509,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
                 var actions = [playAction, bookmarkAction, lastReadAction]
                 if QuranSajdahCatalog.isSajdah(surah: surahNum, ayah: ayahNum) {
                     let sajdahAction = UIAction(
-                        title: "Sajdah al-Tilawah Du'a",
+                        title: "Sajdah Du'a",
                         image: UIImage(systemName: "hands.sparkles")
                     ) { _ in
                         self?.parent.onShowSajdahGuide()
@@ -1593,58 +1526,9 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
 
         @objc func handleCanvasTap(_ gesture: UITapGestureRecognizer) {
             guard gesture.state == .ended else { return }
-            if let tv = tableView {
+            if parent.isTafsirActive, let tv = tableView {
                 let point = gesture.location(in: tv)
-                if let indexPath = tv.indexPathForRow(at: point),
-                   let cell = tv.cellForRow(at: indexPath) as? MushafPageTableCell,
-                   !cell.sajdahPillRanges.isEmpty {
-                    let localPoint = tv.convert(point, to: cell.textView)
-                    let insetLeft = cell.textView.textContainerInset.left
-                    let insetTop = cell.textView.textContainerInset.top
-                    let textPoint = CGPoint(
-                        x: max(0, localPoint.x - insetLeft),
-                        y: max(0, localPoint.y - insetTop)
-                    )
-                    let layoutManager = cell.textView.layoutManager
-                    let textContainer = cell.textView.textContainer
-                    layoutManager.ensureLayout(for: textContainer)
-
-                    let tappedCharIndex = layoutManager.characterIndex(
-                        for: textPoint,
-                        in: textContainer,
-                        fractionOfDistanceBetweenInsertionPoints: nil
-                    )
-
-                    for pillRange in cell.sajdahPillRanges {
-                        guard pillRange.location + pillRange.length <= cell.textView.textStorage.length else { continue }
-                        let glyphRange = layoutManager.glyphRange(
-                            forCharacterRange: pillRange,
-                            actualCharacterRange: nil
-                        )
-                        guard glyphRange.length > 0 else { continue }
-
-                        // Check both the exact used line fragment rect (reliable for RTL NSTextAttachments)
-                        // and the bounding rect, with generous finger-friendly tap padding.
-                        let lineUsedRect = layoutManager.lineFragmentUsedRect(
-                            forGlyphAt: glyphRange.location,
-                            effectiveRange: nil
-                        ).offsetBy(dx: insetLeft, dy: insetTop).insetBy(dx: -18, dy: -12)
-
-                        let glyphBoundingRect = layoutManager.boundingRect(
-                            forGlyphRange: glyphRange,
-                            in: textContainer
-                        ).offsetBy(dx: insetLeft, dy: insetTop).insetBy(dx: -18, dy: -12)
-
-                        let charHit = tappedCharIndex >= pillRange.location
-                            && tappedCharIndex < pillRange.location + pillRange.length
-
-                        if lineUsedRect.contains(localPoint) || glyphBoundingRect.contains(localPoint) || charHit {
-                            parent.onShowSajdahGuide()
-                            return
-                        }
-                    }
-                }
-                if parent.isTafsirActive, let hit = resolvedAyah(at: point, in: tv) {
+                if let hit = resolvedAyah(at: point, in: tv) {
                     parent.onAyahTapped(hit.surah, hit.ayah)
                 }
             }
@@ -2699,32 +2583,6 @@ struct QuranReaderView: View {
                                     .environment(\.layoutDirection, .rightToLeft)
                             }
 
-                            if QuranSajdahCatalog.isSajdah(surah: surah.number, ayah: ayah.number) || ayah.isSajda {
-                                HStack {
-                                    Spacer()
-                                    Text("سجدة")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(cartoucheGold)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 3.5)
-                                        .background(cartoucheGold.opacity(0.16), in: Capsule())
-                                        .overlay(Capsule().stroke(cartoucheGold.opacity(0.48), lineWidth: 0.85))
-                                        .contentShape(Capsule())
-                                        .highPriorityGesture(
-                                            TapGesture().onEnded {
-                                                isShowingSajdahGuideSheet = true
-                                            }
-                                        )
-                                        .contextMenu {
-                                            Button {
-                                                isShowingSajdahGuideSheet = true
-                                            } label: {
-                                                Label("Sajdah al-Tilawah Du'a", systemImage: "hands.sparkles")
-                                            }
-                                        }
-                                }
-                            }
-
                             if quranManager.showTransliteration && !ayah.transliterationText.isEmpty {
                                 Text(ayah.transliterationText)
                                     .font(.system(size: CGFloat(quranManager.translationFontSize)).italic())
@@ -2800,6 +2658,14 @@ struct QuranReaderView: View {
                                 )
                             } label: {
                                 Label("Mark as Last Read", systemImage: "book.fill")
+                            }
+
+                            if QuranSajdahCatalog.isSajdah(surah: surah.number, ayah: ayah.number) || ayah.isSajda {
+                                Button {
+                                    isShowingSajdahGuideSheet = true
+                                } label: {
+                                    Label("Sajdah Du'a", systemImage: "hands.sparkles")
+                                }
                             }
                         }
                         .id(ayah.number)
