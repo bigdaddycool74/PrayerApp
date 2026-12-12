@@ -62,7 +62,9 @@ final class MushafLineTextView: UITextView {
         }
     }
 
-    var highlightFillColor: UIColor = UIColor.white.withAlphaComponent(0.14)
+    var highlightFillColor: UIColor = UIColor(red: 0.831, green: 0.686, blue: 0.216, alpha: 0.10)
+    /// Glowing 3pt vertical gold bar drawn along the leading (right, RTL) edge of the active verse.
+    var highlightBarColor: UIColor = UIColor(red: 0.831, green: 0.686, blue: 0.216, alpha: 1)
     var showsMarginInfo: Bool = true
     var marginMarkers: [MushafMarginMarker] = []
     var marginAccentColor: UIColor = .white
@@ -83,6 +85,7 @@ final class MushafLineTextView: UITextView {
                 ctx.setFillColor(highlightFillColor.cgColor)
                 let minXLimit: CGFloat = 6
                 let maxXLimit: CGFloat = bounds.width - (showsMarginInfo ? 60 : 6)
+                var spotlightUnion = CGRect.null
 
                 layoutManager.enumerateEnclosingRects(
                     forGlyphRange: glyphRange,
@@ -103,7 +106,21 @@ final class MushafLineTextView: UITextView {
                         let path = UIBezierPath(roundedRect: finalRect, cornerRadius: 6)
                         ctx.addPath(path.cgPath)
                         ctx.fillPath()
+                        spotlightUnion = spotlightUnion.union(finalRect)
                     }
+                }
+
+                if !spotlightUnion.isNull {
+                    let barRect = CGRect(
+                        x: spotlightUnion.maxX - 3,
+                        y: spotlightUnion.minY + 3,
+                        width: 3,
+                        height: max(6, spotlightUnion.height - 6)
+                    )
+                    ctx.setShadow(offset: .zero, blur: 7, color: highlightBarColor.withAlphaComponent(0.85).cgColor)
+                    ctx.setFillColor(highlightBarColor.cgColor)
+                    ctx.addPath(UIBezierPath(roundedRect: barRect, cornerRadius: 1.5).cgPath)
+                    ctx.fillPath()
                 }
                 ctx.restoreGState()
             }
@@ -545,10 +562,96 @@ private final class MushafPageCache {
 
 // MARK: - Virtualized Mushaf Table Cells (Header + Single-Page Flowing Text)
 
+/// Symmetrical Islamic cartouche: pointed-end banner, double gold border linework and
+/// eight-point star medallions at both ends (gold #D4AF37 @ 45%).
+private final class MushafCartoucheBanner: UIView {
+    private let outerLayer = CAShapeLayer()
+    private let innerLayer = CAShapeLayer()
+    private let starLayer = CAShapeLayer()
+
+    private static let gold = UIColor(red: 0.831, green: 0.686, blue: 0.216, alpha: 1)
+    private let sideInset: CGFloat = 58
+
+    var contentLabel: UILabel? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            guard let label = contentLabel else { return }
+            label.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(label)
+            NSLayoutConstraint.activate([
+                label.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+                label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+                label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: sideInset),
+                label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -sideInset)
+            ])
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        for layer in [outerLayer, innerLayer, starLayer] {
+            layer.fillColor = UIColor.clear.cgColor
+            self.layer.addSublayer(layer)
+        }
+        outerLayer.strokeColor = Self.gold.withAlphaComponent(0.45).cgColor
+        outerLayer.fillColor = Self.gold.withAlphaComponent(0.05).cgColor
+        outerLayer.lineWidth = 1.3
+        innerLayer.strokeColor = Self.gold.withAlphaComponent(0.25).cgColor
+        innerLayer.lineWidth = 0.7
+        starLayer.strokeColor = Self.gold.withAlphaComponent(0.45).cgColor
+        starLayer.fillColor = Self.gold.withAlphaComponent(0.14).cgColor
+        starLayer.lineWidth = 0.9
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private static func cartouchePath(in rect: CGRect) -> UIBezierPath {
+        let tip = min(rect.height / 2, 30)
+        let p = UIBezierPath()
+        p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.minX + tip, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX - tip, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.maxX - tip, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX + tip, y: rect.maxY))
+        p.close()
+        return p
+    }
+
+    private static func starPath(center: CGPoint, radius: CGFloat) -> UIBezierPath {
+        let p = UIBezierPath()
+        for i in 0..<16 {
+            let r = i % 2 == 0 ? radius : radius * 0.62
+            let a = CGFloat(i) * .pi / 8 - .pi / 2
+            let pt = CGPoint(x: center.x + r * cos(a), y: center.y + r * sin(a))
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        p.close()
+        return p
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let rect = bounds.insetBy(dx: 1, dy: 1)
+        outerLayer.path = Self.cartouchePath(in: rect).cgPath
+        innerLayer.path = Self.cartouchePath(in: rect.insetBy(dx: 5, dy: 5)).cgPath
+
+        let medallionX: CGFloat = 32
+        let star = UIBezierPath()
+        star.append(Self.starPath(center: CGPoint(x: medallionX, y: bounds.midY), radius: 11))
+        star.append(Self.starPath(center: CGPoint(x: bounds.maxX - medallionX, y: bounds.midY), radius: 11))
+        starLayer.path = star.cgPath
+    }
+}
+
 private final class MushafSurahHeaderCell: UITableViewCell {
     static let reuseId = "MushafSurahHeaderCell"
 
     private let titleLabel = UILabel()
+    private let titleBanner = MushafCartoucheBanner()
     private let bismillahLabel = UILabel()
     private let bottomRule = UIView()
     private let stack = UIStackView()
@@ -562,7 +665,7 @@ private final class MushafSurahHeaderCell: UITableViewCell {
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 1
         titleLabel.adjustsFontSizeToFitWidth = true
-        titleLabel.minimumScaleFactor = 0.68
+        titleLabel.minimumScaleFactor = 0.5
 
         bismillahLabel.textAlignment = .center
         bismillahLabel.numberOfLines = 0
@@ -573,7 +676,9 @@ private final class MushafSurahHeaderCell: UITableViewCell {
         stack.alignment = .fill
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.addArrangedSubview(titleLabel)
+        // Surah title sits inside an ornamental gold cartouche banner
+        titleBanner.contentLabel = titleLabel
+        stack.addArrangedSubview(titleBanner)
         stack.addArrangedSubview(bismillahLabel)
 
         contentView.addSubview(stack)
@@ -614,6 +719,8 @@ private final class MushafSurahHeaderCell: UITableViewCell {
                 .paragraphStyle: titlePara
             ]
         )
+
+        titleBanner.setNeedsLayout()
 
         bottomRule.isHidden = !config.showLineSeparators
         bottomRule.backgroundColor = config.isDark
@@ -769,9 +876,10 @@ private final class MushafPageTableCell: UITableViewCell {
     }
 
     func updateHighlight(playingSurah: Int?, playingAyah: Int?, isDark: Bool, accentColor: UIColor) {
-        textView.highlightFillColor = isDark
-            ? UIColor.white.withAlphaComponent(0.15)
-            : accentColor.withAlphaComponent(0.16)
+        // Refined dark-gold spotlight (#D4AF37) instead of a flat grey selection box
+        let gold = UIColor(red: 0.831, green: 0.686, blue: 0.216, alpha: 1)
+        textView.highlightBarColor = gold
+        textView.highlightFillColor = gold.withAlphaComponent(isDark ? 0.10 : 0.16)
         if let pSurah = playingSurah, let pAyah = playingAyah, pSurah == surahNumber {
             textView.highlightedRange = ayahRanges[pAyah]
         } else {
@@ -1084,7 +1192,7 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
             }
             switch index.rows[indexPath.row] {
             case .surahHeader(let surah):
-                return surah.showsBismillahHeader ? 160 : 96
+                return surah.showsBismillahHeader ? 176 : 112
             case .mushafPage(_, let chunk, let footer):
                 let totalChars = chunk.ayahs.reduce(0) { $0 + $1.uthmaniText.count }
                 let scale = CGFloat(parent.config.fontSize) / 32.0
@@ -1553,7 +1661,8 @@ struct QuranReaderView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var currentSurahNumber: Int
-    @State private var currentVisibleAyah: Int
+    /// Night Parchment (#14120E) vs. pure OLED black reading background (dark mode only).
+    @AppStorage("quranReader.nightParchment") private var useNightParchment: Bool = false    @State private var currentVisibleAyah: Int
     @State private var anchorSurahNumber: Int
     @State private var anchorAyahNumber: Int
     @State private var initialScrollFraction: Double
@@ -1657,7 +1766,9 @@ struct QuranReaderView: View {
 
     var body: some View {
         let isDark = themeManager.isDark(systemScheme: systemScheme)
-        let bg = isDark ? Color.black : Color(red: 0.98, green: 0.97, blue: 0.94)
+        // Dark reading surface: pure OLED black or warm low-glare Night Parchment (#14120E)
+        let darkBg = useNightParchment ? Color(red: 0.078, green: 0.071, blue: 0.055) : Color.black
+        let bg = isDark ? darkBg : Color(red: 0.98, green: 0.97, blue: 0.94)
         let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
         let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
         let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
@@ -2024,6 +2135,24 @@ struct QuranReaderView: View {
             }
 
             Spacer()
+
+            // Reader background toggle: OLED Black <-> Night Parchment (dark mode only)
+            if isDark {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        useNightParchment.toggle()
+                    }
+                } label: {
+                    Image(systemName: useNightParchment ? "book.closed.fill" : "moon.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(useNightParchment ? Color(red: 0.831, green: 0.686, blue: 0.216) : primaryText)
+                        .frame(width: 30, height: 30)
+                        .background(primaryText.opacity(0.06), in: Circle())
+                        .overlay(Circle().stroke(border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(useNightParchment ? "Night Parchment background" : "OLED Black background")
+            }
 
             // Surah Picker Button (Opens Jump to Surah sheet!)
             Button {

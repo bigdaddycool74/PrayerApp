@@ -66,6 +66,13 @@
     .solar-arc { display: block; width: 100%; height: 38px; overflow: visible; }
     .phase-btn { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.8); font-weight: 600; transition: all .15s; }
     .phase-btn.active { background: #E5E7EB; color: #000; border-color: transparent; }
+    .reader-night-oled { background: #000000; }
+    .reader-night-parchment { background: #14120E; }
+    .verse { position: relative; padding: 10px 14px 10px 16px; border-radius: 12px; cursor: pointer; transition: background .3s; }
+    .verse.active { background: rgba(212,175,55,0.10); }
+    .verse.active::after { content: ''; position: absolute; right: 2px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px;
+      background: #D4AF37; box-shadow: 0 0 8px rgba(212,175,55,0.85); }
+    .quran-ar { font-family: 'Amiri', 'Traditional Arabic', 'Noto Naskh Arabic', serif; direction: rtl; text-align: right; font-size: 25px; line-height: 2.0; color: #F2F2F2; }
     .halo-lock { box-shadow: 0 0 30px rgba(46,199,128,0.55), 0 0 56px rgba(237,199,107,0.35) !important;
       border-color: #2EC780 !important; }
     @keyframes hapticPulse { 0%{transform:scale(1)} 30%{transform:scale(1.025)} 60%{transform:scale(0.99)} 100%{transform:scale(1)} }
@@ -338,18 +345,18 @@
       <div class="relative flex items-center justify-center my-auto">
         <div class="absolute -top-3 w-1.5 h-5 rounded-full z-20" style="background: var(--app-accent)"></div>
 
-        <div id="outerHalo" class="w-[276px] h-[276px] rounded-full border-2 flex items-center justify-center transition-all duration-300" style="border-color: var(--app-accent)">
+        <div id="outerHalo" class="w-[276px] h-[276px] rounded-full border-[3px] flex items-center justify-center transition-all duration-300" style="border-color: rgba(212,175,55,0.35)">
           <div class="app-card w-[260px] h-[260px] rounded-full relative flex items-center justify-center">
             <div id="compassRose" class="compass-ring w-full h-full rounded-full relative">
               <svg id="dialGeometry" class="absolute inset-0 pointer-events-none" viewBox="0 0 260 260"></svg>
-              <span class="absolute top-3 left-1/2 -translate-x-1/2 text-xs font-extrabold text-red-500">N</span>
-              <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">E</span>
-              <span class="absolute bottom-3 left-1/2 -translate-x-1/2 text-xs font-bold opacity-70">S</span>
-              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">W</span>
+              <span class="absolute top-9 left-1/2 -translate-x-1/2 text-xs font-extrabold text-red-500">N</span>
+              <span class="absolute right-9 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">E</span>
+              <span class="absolute bottom-9 left-1/2 -translate-x-1/2 text-xs font-bold opacity-70">S</span>
+              <span class="absolute left-9 top-1/2 -translate-y-1/2 text-xs font-bold opacity-70">W</span>
 
               <div id="qiblaNeedleWrapper" class="absolute inset-0">
                 <div class="flex flex-col items-center">
-                  <div id="needleTip" class="w-7 h-7 -mt-1 rounded-full flex items-center justify-center text-black font-bold text-xs" style="background: var(--app-accent)">
+                  <div id="needleTip" class="w-7 h-7 -mt-1 rounded-full flex items-center justify-center text-black font-bold text-xs" style="background: #D4AF37; box-shadow: 0 0 14px 5px rgba(212,175,55,0.55), 0 0 28px 10px rgba(16,185,129,0.35)">
                     â–²
                   </div>
                   <div id="needleShaft" class="w-1 h-20 rounded-full" style="background: linear-gradient(to bottom, var(--app-accent), transparent)"></div>
@@ -384,6 +391,31 @@
         </div>
         <input id="headingSlider" type="range" min="0" max="360" value="58" class="w-full cursor-pointer" style="accent-color: var(--app-accent)" />
         <button id="snapQiblaBtn" class="w-full text-xs font-bold py-1.5 rounded-full border transition active:scale-95" style="border-color: var(--app-border); color: var(--app-accent)">Snap to Qibla (0&deg; offset)</button>
+      </div>
+    </div>
+
+    <!-- ==================== TAB: QURAN READER ==================== -->
+    <div id="quranTabContent" class="hidden flex-1 flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-3 py-2" style="background:#1E1F22; border-bottom:1px solid rgba(255,255,255,0.08)">
+        <span class="text-lg opacity-80 px-1">&#8249;</span>
+        <span class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-white/10" style="background:rgba(255,255,255,0.06)">&#1575;&#1604;&#1580;&#1586;&#1569; &#1575;&#1604;&#1571;&#1608;&#1604;</span>
+        <div class="flex items-center gap-2">
+          <button id="readerThemeBtn" class="w-8 h-8 rounded-full border border-white/10 flex items-center justify-center text-sm" style="background:rgba(255,255,255,0.06)" title="Toggle OLED Black / Night Parchment">&#127769;</button>
+          <span class="text-sm font-semibold px-3 py-1.5 rounded-lg border border-white/10" style="background:rgba(255,255,255,0.06)">&#1587;&#1615;&#1608;&#1585;&#1614;&#1577;&#1615; &#1575;&#1604;&#1576;&#1614;&#1602;&#1614;&#1585;&#1614;&#1577;&#1616;</span>
+        </div>
+      </div>
+
+      <div id="readerSurface" class="reader-night-oled flex-1 overflow-hidden px-4 pt-4 transition-colors duration-300">
+        <!-- Ornamental Surah cartouche -->
+        <svg viewBox="0 0 349 96" class="w-full" style="height:96px">
+          <path d="M2 48 L34 4 L315 4 L347 48 L315 92 L34 92 Z" fill="rgba(212,175,55,0.05)" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1.3"/>
+          <path d="M9 48 L38 10 L311 10 L340 48 L311 86 L38 86 Z" fill="none" stroke="#D4AF37" stroke-opacity="0.25" stroke-width="0.7"/>
+          <g id="cartoucheStars" fill="rgba(212,175,55,0.14)" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="0.9"></g>
+          <text x="174.5" y="49" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-size="38" font-weight="700" font-family="Amiri, 'Traditional Arabic', 'Noto Naskh Arabic', serif" stroke="#FFFFFF" stroke-width="0.6">&#1587;&#1615;&#1608;&#1585;&#1614;&#1577;&#1615; &#1575;&#1604;&#1576;&#1614;&#1602;&#1614;&#1585;&#1614;&#1577;&#1616;</text>
+        </svg>
+        <div class="quran-ar text-center" style="text-align:center; color:#10B981; font-size:24px; line-height:1.8">&#1576;&#1616;&#1587;&#1618;&#1605;&#1616; &#1575;&#1604;&#1604;&#1617;&#1614;&#1607;&#1616; &#1575;&#1604;&#1585;&#1617;&#1614;&#1581;&#1618;&#1605;&#1614;&#1606;&#1616; &#1575;&#1604;&#1585;&#1617;&#1614;&#1581;&#1616;&#1610;&#1605;&#1616;</div>
+        <div id="verseList" class="space-y-1 mt-1"></div>
+        <div class="text-center text-xs mt-2 text-white/40">Tap a verse to simulate audio playback &bull; gold spotlight follows the reciter</div>
       </div>
     </div>
 
@@ -601,6 +633,11 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M16.24 7.76l-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/>
         </svg>
         <span class="text-xs font-medium">Qibla</span>
+      </button>
+
+      <button id="bottomTabQuran" class="flex flex-col items-center gap-1 transition" style="color: var(--app-muted)">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.25v13m0-13C10.83 5.48 9.25 5 7.5 5S4.17 5.48 3 6.25v13C4.17 18.48 5.75 18 7.5 18s3.33.48 4.5 1.25m0-13C13.17 5.48 14.75 5 16.5 5c1.75 0 3.33.48 4.5 1.25v13C19.83 18.48 18.25 18 16.5 18c-1.75 0-3.33.48-4.5 1.25"/></svg>
+        <span class="text-xs font-medium">Quran</span>
       </button>
 
       <button id="bottomTabSettings" class="flex flex-col items-center gap-1 transition" style="color: var(--app-muted)">
@@ -1173,28 +1210,42 @@
     });
 
     // ---- Qibla dial geometry: fine degree ticks + Rub el Hizb octagram ----
-    function renderDialGeometry() {
+    function renderDialGeometry(lit) {
       const svg = document.getElementById('dialGeometry');
       const c = 130; let out = '';
+      const GOLD = '#D4AF37', TEAL = '#10B981', SILVER = '#C7CCD6';
       const polar = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [c + r * Math.cos(a), c + r * Math.sin(a)]; };
-      for (let i = 0; i < 180; i++) {
-        if ((i * 2) % 6 === 0) continue;
-        const [x1, y1] = polar(i * 2, 124), [x2, y2] = polar(i * 2, 128);
-        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-opacity="0.16" stroke-width="0.6"/>`;
+      // Inner astrolabe: Rub el Hizb octagram + concentric rings + spokes (gold 22% / emerald-teal 18%)
+      const r = 80, side = r * 1.4142;
+      out += `<rect x="${c - side / 2}" y="${c - side / 2}" width="${side}" height="${side}" fill="none" stroke="${GOLD}" stroke-opacity="0.22" stroke-width="1.2"/>`;
+      out += `<rect x="${c - side / 2}" y="${c - side / 2}" width="${side}" height="${side}" fill="none" stroke="${GOLD}" stroke-opacity="0.22" stroke-width="1.2" transform="rotate(45 ${c} ${c})"/>`;
+      out += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${TEAL}" stroke-opacity="0.18" stroke-width="1"/>`;
+      out += `<circle cx="${c}" cy="${c}" r="${r * 0.75}" fill="none" stroke="${GOLD}" stroke-opacity="0.22" stroke-width="1"/>`;
+      out += `<circle cx="${c}" cy="${c}" r="${r * 0.54}" fill="none" stroke="${TEAL}" stroke-opacity="0.18" stroke-width="1"/>`;
+      out += `<circle cx="${c}" cy="${c}" r="${r * 0.31}" fill="none" stroke="${GOLD}" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="2 3"/>`;
+      for (let i = 0; i < 16; i++) {
+        const [x1, y1] = polar(i * 22.5, r * 0.31), [x2, y2] = polar(i * 22.5, r * 0.75);
+        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${TEAL}" stroke-opacity="0.18" stroke-width="0.8"/>`;
       }
-      for (let i = 0; i < 72; i++) {
-        const major = i % 6 === 0;
-        const [x1, y1] = polar(i * 5, major ? 92 : 95), [x2, y2] = polar(i * 5, 99);
-        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-opacity="${major ? 0.3 : 0.14}" stroke-width="${major ? 1 : 0.6}"/>`;
+      // Outer bezel: 0-360 degree ticks (silver 1deg, gold 5deg, bold 10/30deg)
+      for (let d = 0; d < 360; d++) {
+        const is30 = d % 30 === 0, is10 = d % 10 === 0, is5 = d % 5 === 0;
+        const len = is30 ? 14 : is10 ? 10 : is5 ? 7 : 4;
+        let col, op, w;
+        if (d === 0) { col = '#EF4444'; op = 0.95; w = 2; }
+        else if (is30) { col = GOLD; op = lit ? 1 : 0.75; w = 2; }
+        else if (is5) { col = lit ? TEAL : GOLD; op = lit ? 0.9 : 0.35; w = is10 ? 1.3 : 1; }
+        else { col = lit ? TEAL : SILVER; op = lit ? 0.55 : 0.32; w = 0.6; }
+        const [x1, y1] = polar(d, 128), [x2, y2] = polar(d, 128 - len);
+        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-opacity="${op}" stroke-width="${w}"/>`;
       }
-      const r = 88, side = r * 1.4142;
-      out += `<rect x="${c - side / 2}" y="${c - side / 2}" width="${side}" height="${side}" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="0.8"/>`;
-      out += `<rect x="${c - side / 2}" y="${c - side / 2}" width="${side}" height="${side}" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="0.8" transform="rotate(45 ${c} ${c})"/>`;
-      out += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="0.8"/>`;
-      out += `<circle cx="${c}" cy="${c}" r="${r * 0.54}" fill="none" stroke="#EDC76B" stroke-opacity="0.12" stroke-width="0.8" stroke-dasharray="1.5 3"/>`;
+      for (let d = 0; d < 360; d += 30) {
+        const [x, y] = polar(d, 104);
+        out += `<text x="${x}" y="${y}" fill="${lit ? TEAL : SILVER}" fill-opacity="${lit ? 1 : 0.8}" font-size="8.5" font-family="ui-monospace, monospace" font-weight="600" text-anchor="middle" dominant-baseline="central" transform="rotate(${d} ${x} ${y})">${d}</text>`;
+      }
       svg.innerHTML = out;
     }
-    renderDialGeometry();
+    renderDialGeometry(false);
 
     let lastAligned = false, lastHapticAt = 0;
     function fireHapticPulse() {
@@ -1351,22 +1402,30 @@
       lastAligned = aligned;
       const outerHalo = document.getElementById('outerHalo');
       const statusText = document.getElementById('alignmentStatusText');
+      const badge = document.getElementById('alignmentBadge');
+      const badgeDot = document.getElementById('badgeDot');
+      renderDialGeometry(aligned);
 
       if (aligned) {
         outerHalo.classList.add('halo-lock');
-        outerHalo.style.borderColor = '#2EC780';
-        outerHalo.style.boxShadow = '';
-        statusText.textContent = "Aligned with the Kaaba in Mecca";
+        outerHalo.style.borderColor = '#10B981';
+        outerHalo.style.boxShadow = '0 0 0 2px rgba(212,175,55,0.8), 0 0 30px rgba(16,185,129,0.6), 0 0 56px rgba(212,175,55,0.4)';
+        statusText.textContent = "Aligned with Qibla";
+        badge.style.background = 'rgba(16,185,129,0.20)'; badge.style.color = '#10B981';
+        badgeDot.style.background = '#10B981';
       } else {
         outerHalo.classList.remove('halo-lock');
-        outerHalo.style.borderColor = "var(--app-border)";
+        outerHalo.style.borderColor = "rgba(212,175,55,0.35)";
         outerHalo.style.boxShadow = "none";
+        badge.style.background = ''; badge.style.color = '';
+        badge.style.background = `rgba(${accentRgb}, 0.16)`; badge.style.color = accentHex;
+        badgeDot.style.background = '#D4AF37';
         statusText.textContent = `Rotate toward ${roundedQibla}Â° ${cardinal} (Heading: ${Math.round(currentHeading)}Â°)`;
       }
 
       checkSingleScreenFit();
 
-      ['prayer', 'qibla', 'settings'].forEach(t => {
+      ['prayer', 'qibla', 'quran', 'settings'].forEach(t => {
         const btn = document.getElementById('bottomTab' + t.charAt(0).toUpperCase() + t.slice(1));
         btn.style.color = (activeTab === t) ? accentHex : 'var(--app-muted)';
       });
@@ -1831,6 +1890,8 @@
       const p = document.getElementById('prayerTabContent');
       const q = document.getElementById('qiblaTabContent');
       const s = document.getElementById('settingsTabContent');
+      const qu = document.getElementById('quranTabContent');
+      qu.classList.add('hidden'); qu.classList.remove('flex');
 
       p.classList.add('hidden');
       q.classList.add('hidden');
@@ -1844,6 +1905,8 @@
         if (currentlyPreviewingReciterId) stopAdhanPlayback();
         q.classList.remove('hidden');
         q.classList.add('flex');
+      } else if (tab === 'quran') {
+        qu.classList.remove('hidden'); qu.classList.add('flex');
       } else if (tab === 'settings') {
         s.classList.remove('hidden');
         showSettingsSubpage('root');
@@ -1858,6 +1921,41 @@
       renderAll();
     });
     document.getElementById('bottomTabQibla').addEventListener('click', () => switchTab('qibla'));
+    document.getElementById('bottomTabQuran').addEventListener('click', () => switchTab('quran'));
+
+    // ---- Quran reader mock: cartouche medallions, gold active-verse spotlight, Night Parchment toggle ----
+    (function initReader() {
+      const star = (cx, cy, r) => Array.from({ length: 16 }, (_, i) => {
+        const rr = i % 2 === 0 ? r : r * 0.62, a = i * Math.PI / 8 - Math.PI / 2;
+        return `${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`;
+      }).join(' ');
+      document.getElementById('cartoucheStars').innerHTML =
+        `<polygon points="${star(34, 48, 12)}"/><polygon points="${star(315, 48, 12)}"/>`;
+
+      const verses = [
+        ['\u0627\u0644\u0645', 1],
+        ['\u0630\u064E\u0670\u0644\u0650\u0643\u064E \u0671\u0644\u0652\u0643\u0650\u062A\u064E\u0670\u0628\u064F \u0644\u064E\u0627 \u0631\u064E\u064A\u0652\u0628\u064E \u06DB \u0641\u0650\u064A\u0647\u0650 \u06DB \u0647\u064F\u062F\u064B\u0649 \u0644\u0651\u0650\u0644\u0652\u0645\u064F\u062A\u0651\u064E\u0642\u0650\u064A\u0646\u064E', 2],
+        ['\u0671\u0644\u0651\u064E\u0630\u0650\u064A\u0646\u064E \u064A\u064F\u0624\u0652\u0645\u0650\u0646\u064F\u0648\u0646\u064E \u0628\u0650\u0671\u0644\u0652\u063A\u064E\u064A\u0652\u0628\u0650 \u0648\u064E\u064A\u064F\u0642\u0650\u064A\u0645\u064F\u0648\u0646\u064E \u0671\u0644\u0635\u0651\u064E\u0644\u064E\u0648\u0670\u0629\u064E', 3],
+        ['\u0623\u064F\u0648\u06DF\u0644\u064E\u0670\u0653\u0626\u0650\u0643\u064E \u0639\u064E\u0644\u064E\u0649\u0670 \u0647\u064F\u062F\u064B\u0649 \u0645\u0651\u0650\u0646 \u0631\u0651\u064E\u0628\u0651\u0650\u0647\u0650\u0645\u0652 \u06D6 \u0648\u064E\u0623\u064F\u0648\u06DF\u0644\u064E\u0670\u0653\u0626\u0650\u0643\u064E \u0647\u064F\u0645\u064F \u0671\u0644\u0652\u0645\u064F\u0641\u0652\u0644\u0650\u062D\u064F\u0648\u0646\u064E', 5]
+      ];
+      const arNum = n => String(n).replace(/\d/g, d => '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'[d]);
+      let activeVerse = 1;
+      const list = document.getElementById('verseList');
+      function paint() {
+        list.innerHTML = verses.map(([t, n]) =>
+          `<div class="verse ${n === activeVerse ? 'active' : ''}" data-v="${n}"><div class="quran-ar">${t} <span style="color:#D4AF37">\uFD3F${arNum(n)}\uFD3E</span></div></div>`).join('');
+        list.querySelectorAll('.verse').forEach(el => el.addEventListener('click', () => { activeVerse = +el.dataset.v; paint(); }));
+      }
+      paint();
+      let parchment = false;
+      document.getElementById('readerThemeBtn').addEventListener('click', () => {
+        parchment = !parchment;
+        const surf = document.getElementById('readerSurface');
+        surf.classList.toggle('reader-night-parchment', parchment);
+        surf.classList.toggle('reader-night-oled', !parchment);
+        document.getElementById('readerThemeBtn').textContent = parchment ? '\uD83D\uDCD6' : '\uD83C\uDF19';
+      });
+    })();
     document.getElementById('bottomTabSettings').addEventListener('click', () => switchTab('settings'));
 
     renderAll();
