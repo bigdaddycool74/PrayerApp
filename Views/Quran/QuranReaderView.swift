@@ -579,14 +579,14 @@ private final class MushafPageCache {
         let fillColor = gold.withAlphaComponent(isDark ? 0.16 : 0.13)
         let strokeColor = gold.withAlphaComponent(0.48)
 
-        let text = "۩ سجدة" as NSString
-        let font = UIFont.systemFont(ofSize: 11.5, weight: .bold)
+        let text = "سجدة" as NSString
+        let font = UIFont.systemFont(ofSize: 12.0, weight: .bold)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: textColor
         ]
         let textSize = text.size(withAttributes: attrs)
-        let padX: CGFloat = 9
+        let padX: CGFloat = 10
         let padY: CGFloat = 3.5
         let size = CGSize(width: ceil(textSize.width + padX * 2), height: ceil(textSize.height + padY * 2))
 
@@ -1601,18 +1601,44 @@ private struct ContinuousMushafTableView: UIViewRepresentable {
                     let localPoint = tv.convert(point, to: cell.textView)
                     let insetLeft = cell.textView.textContainerInset.left
                     let insetTop = cell.textView.textContainerInset.top
+                    let textPoint = CGPoint(
+                        x: max(0, localPoint.x - insetLeft),
+                        y: max(0, localPoint.y - insetTop)
+                    )
+                    let layoutManager = cell.textView.layoutManager
+                    let textContainer = cell.textView.textContainer
+                    layoutManager.ensureLayout(for: textContainer)
+
+                    let tappedCharIndex = layoutManager.characterIndex(
+                        for: textPoint,
+                        in: textContainer,
+                        fractionOfDistanceBetweenInsertionPoints: nil
+                    )
+
                     for pillRange in cell.sajdahPillRanges {
                         guard pillRange.location + pillRange.length <= cell.textView.textStorage.length else { continue }
-                        let glyphRange = cell.textView.layoutManager.glyphRange(
+                        let glyphRange = layoutManager.glyphRange(
                             forCharacterRange: pillRange,
                             actualCharacterRange: nil
                         )
-                        var pillRect = cell.textView.layoutManager.boundingRect(
+                        guard glyphRange.length > 0 else { continue }
+
+                        // Check both the exact used line fragment rect (reliable for RTL NSTextAttachments)
+                        // and the bounding rect, with generous finger-friendly tap padding.
+                        let lineUsedRect = layoutManager.lineFragmentUsedRect(
+                            forGlyphAt: glyphRange.location,
+                            effectiveRange: nil
+                        ).offsetBy(dx: insetLeft, dy: insetTop).insetBy(dx: -18, dy: -12)
+
+                        let glyphBoundingRect = layoutManager.boundingRect(
                             forGlyphRange: glyphRange,
-                            in: cell.textView.textContainer
-                        )
-                        pillRect = pillRect.offsetBy(dx: insetLeft, dy: insetTop).insetBy(dx: -12, dy: -10)
-                        if pillRect.contains(localPoint) {
+                            in: textContainer
+                        ).offsetBy(dx: insetLeft, dy: insetTop).insetBy(dx: -18, dy: -12)
+
+                        let charHit = tappedCharIndex >= pillRange.location
+                            && tappedCharIndex < pillRange.location + pillRange.length
+
+                        if lineUsedRect.contains(localPoint) || glyphBoundingRect.contains(localPoint) || charHit {
                             parent.onShowSajdahGuide()
                             return
                         }
@@ -2676,25 +2702,26 @@ struct QuranReaderView: View {
                             if QuranSajdahCatalog.isSajdah(surah: surah.number, ayah: ayah.number) || ayah.isSajda {
                                 HStack {
                                     Spacer()
-                                    Button {
-                                        isShowingSajdahGuideSheet = true
-                                    } label: {
-                                        Text("۩ سجدة")
-                                            .font(.system(size: 11.5, weight: .bold))
-                                            .foregroundStyle(cartoucheGold)
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 3.5)
-                                            .background(cartoucheGold.opacity(0.16), in: Capsule())
-                                            .overlay(Capsule().stroke(cartoucheGold.opacity(0.48), lineWidth: 0.85))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .contextMenu {
-                                        Button {
-                                            isShowingSajdahGuideSheet = true
-                                        } label: {
-                                            Label("Sajdah al-Tilawah Du'a", systemImage: "hands.sparkles")
+                                    Text("سجدة")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(cartoucheGold)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 3.5)
+                                        .background(cartoucheGold.opacity(0.16), in: Capsule())
+                                        .overlay(Capsule().stroke(cartoucheGold.opacity(0.48), lineWidth: 0.85))
+                                        .contentShape(Capsule())
+                                        .highPriorityGesture(
+                                            TapGesture().onEnded {
+                                                isShowingSajdahGuideSheet = true
+                                            }
+                                        )
+                                        .contextMenu {
+                                            Button {
+                                                isShowingSajdahGuideSheet = true
+                                            } label: {
+                                                Label("Sajdah al-Tilawah Du'a", systemImage: "hands.sparkles")
+                                            }
                                         }
-                                    }
                                 }
                             }
 
