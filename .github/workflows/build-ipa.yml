@@ -140,6 +140,7 @@ jobs:
           codesign -d --entitlements :- Payload/PrayerAndQibla.app
 
           # Verify Info.plist inside the compiled .app bundle
+          plutil -lint Payload/PrayerAndQibla.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" Payload/PrayerAndQibla.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" Payload/PrayerAndQibla.app/Info.plist
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/PrayerAndQibla.app/Info.plist
@@ -228,10 +229,10 @@ jobs:
           base = os.environ["BASE_URL"]
           ver = os.environ["SHORT_VER"]
           app = {
-              "name": "Prayer & Quran",
+              "name": "Prayer and Quran",
               "bundleIdentifier": os.environ["BUNDLE_ID"],
               "developerName": "bigdaddycool74",
-              "subtitle": "Prayer times, Qibla & Quran",
+              "subtitle": "Prayer times, Qibla and Quran",
               "localizedDescription": "Prayer times, Athan, Qibla direction, and Quran.",
               "version": ver,
               "versionDate": datetime.date.today().isoformat(),

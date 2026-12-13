@@ -63,8 +63,8 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Prayer & Quran
-        CFBundleName: Prayer & Quran
+        CFBundleDisplayName: Prayer and Quran
+        CFBundleName: Prayer and Quran
         CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
         CFBundleExecutable: $(EXECUTABLE_NAME)
         CFBundlePackageType: $(PRODUCT_BUNDLE_PACKAGE_TYPE)
