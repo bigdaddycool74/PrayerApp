@@ -111,53 +111,66 @@ struct AdhkarView: View {
                 .background(bg)
 
                 // Grouped Adhkar Cards
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 18) {
-                        ForEach(AdhkarCategory.allCases) { category in
-                            let categoryItems = currentItems.filter { $0.category == category }
-                            if !categoryItems.isEmpty {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: category.systemIcon)
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(warmGold)
-                                        Text(category.rawValue.uppercased())
-                                            .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                            .tracking(0.9)
-                                            .foregroundStyle(secondaryText)
-                                    }
-                                    .padding(.horizontal, 4)
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Color.clear
+                                .frame(height: 0)
+                                .id("adhkar_top_anchor")
 
-                                    ForEach(categoryItems) { item in
-                                        dhikrCard(
-                                            item: item,
-                                            isDark: isDark,
-                                            card: card,
-                                            primaryText: primaryText,
-                                            secondaryText: secondaryText,
-                                            border: border,
-                                            accent: accent
-                                        )
+                            LazyVStack(alignment: .leading, spacing: 18) {
+                                ForEach(AdhkarCategory.allCases) { category in
+                                    let categoryItems = currentItems.filter { $0.category == category }
+                                    if !categoryItems.isEmpty {
+                                        VStack(alignment: .leading, spacing: 10) {
+                                            HStack(spacing: 6) {
+                                                Image(systemName: category.systemIcon)
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundStyle(warmGold)
+                                                Text(category.rawValue.uppercased())
+                                                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                                    .tracking(0.9)
+                                                    .foregroundStyle(secondaryText)
+                                            }
+                                            .padding(.horizontal, 4)
+
+                                            ForEach(categoryItems) { item in
+                                                dhikrCard(
+                                                    item: item,
+                                                    isDark: isDark,
+                                                    card: card,
+                                                    primaryText: primaryText,
+                                                    secondaryText: secondaryText,
+                                                    border: border,
+                                                    accent: accent
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                            }
-                        }
 
-                        // Compact Collapsible Sajdah al-Tilawah Reference Card
-                        sajdahReferenceCard(
-                            isDark: isDark,
-                            card: card,
-                            primaryText: primaryText,
-                            secondaryText: secondaryText,
-                            border: border
-                        )
-                        .padding(.top, 4)
+                                // Compact Collapsible Sajdah al-Tilawah Reference Card
+                                sajdahReferenceCard(
+                                    isDark: isDark,
+                                    card: card,
+                                    primaryText: primaryText,
+                                    secondaryText: secondaryText,
+                                    border: border
+                                )
+                                .padding(.top, 4)
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 6)
+                            .padding(.bottom, 104)
+                        }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 6)
-                    .padding(.bottom, 52)
+                    .clipped()
+                    .onChange(of: selectedPeriod) { _, _ in
+                        withAnimation(.snappy(duration: 0.24)) {
+                            proxy.scrollTo("adhkar_top_anchor", anchor: .top)
+                        }
+                    }
                 }
-                .clipped()
             }
         }
         .onAppear {
