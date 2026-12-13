@@ -1801,6 +1801,24 @@ struct QuranReaderView: View {
         _jumpTargetAyah = State(initialValue: clampedAyah > 1 ? clampedAyah : nil)
     }
 
+    private var isAnyReaderModalPresented: Bool {
+        isShowingAudioConfigSheet
+            || isShowingBookmarksSheet
+            || isShowingMoreSettingsSheet
+            || isShowingNowPlayingSheet
+            || isShowingPaceSheet
+            || isShowingSurahJumpSheet
+            || isShowingJuzJumpSheet
+            || isShowingSajdahGuideSheet
+            || isShowingTypographySheet
+            || isShowingAddBookmarkAlert
+            || isScrubbingAudio
+    }
+
+    private func closestArabicScale(for pointSize: Double) -> ReaderArabicFontScale {
+        ReaderArabicFontScale.allCases.min(by: { abs($0.pointSize - pointSize) < abs($1.pointSize - pointSize) }) ?? .m
+    }
+
     private var surah: QuranSurah? {
         quranManager.surah(number: currentSurahNumber)
     }
@@ -2025,24 +2043,24 @@ struct QuranReaderView: View {
                 }
             }
 
-            // Floating Top Quarter-Juz Remaining Timer Pill when Auto-Scrolling (Screen 2)
-            if isAutoScrollMode {
+            // Floating Top Quarter-Juz Remaining Timer Pill when Auto-Scrolling (positioned cleanly below nav bar)
+            if isAutoScrollMode && isAudioPlayerBarVisible {
                 VStack {
                     quarterJuzPacingPill(accent: accent)
-                        .padding(.top, 30)
+                        .padding(.top, 84)
                     Spacer()
                 }
                 .allowsHitTesting(false)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // Bottom Floating Control Bar (Auto-Scroll Pill vs Auto-Hiding Audio Player Dock vs Standard Toolbar)
-            VStack(spacing: 8) {
-                if isAutoScrollMode {
-                    autoScrollControlPill(accent: accent)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if audioManager.currentSurahNumber != nil {
-                    if isAudioPlayerBarVisible {
+            // Bottom Floating Control Bar (Auto-Hides after 3s of inactivity; tap reading canvas to toggle)
+            if isAudioPlayerBarVisible {
+                VStack(spacing: 8) {
+                    if isAutoScrollMode {
+                        autoScrollControlPill(accent: accent)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    } else if audioManager.currentSurahNumber != nil {
                         readerAudioPlayerDock(
                             isDark: isDark,
                             primaryText: primaryText,
@@ -2051,23 +2069,37 @@ struct QuranReaderView: View {
                             accent: accent
                         )
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                    } else {
+                        standardBottomToolbar(
+                            isDark: isDark,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                            border: border,
+                            accent: accent
+                        )
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                } else {
-                    standardBottomToolbar(
-                        isDark: isDark,
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                        border: border,
-                        accent: accent
-                    )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                .padding(.bottom, audioManager.currentSurahNumber != nil && !isAutoScrollMode ? 0 : 6)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .padding(.bottom, audioManager.currentSurahNumber != nil && !isAutoScrollMode ? 0 : 6)
         }
         .navigationBarHidden(true)
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
+            // Hydrate persisted AA Arabic font scale & translation visibility across sessions
+            if UserDefaults.standard.object(forKey: "quranArabicFontScale") != nil,
+               let savedScale = ReaderArabicFontScale(rawValue: arabicFontScaleRaw) {
+                quranManager.fontSize = savedScale.pointSize
+            } else {
+                arabicFontScaleRaw = closestArabicScale(for: quranManager.fontSize).rawValue
+            }
+            if UserDefaults.standard.object(forKey: "quranShowTranslation") != nil {
+                applyTranslationVisibility(showEnglishTranslation)
+            } else {
+                showEnglishTranslation = quranManager.showTranslation
+            }
+
             draftFontSize = quranManager.fontSize
             draftTranslationFontSize = quranManager.translationFontSize
             draftTafsirFontSize = quranManager.tafsirFontSize
@@ -2078,9 +2110,7 @@ struct QuranReaderView: View {
                 ayahNumber: currentVisibleAyah,
                 scrollFraction: initialScrollFraction
             )
-            if audioManager.currentSurahNumber != nil {
-                revealAudioBarAndScheduleHide()
-            }
+            revealAudioBarAndScheduleHide()
             if isTafsirVisible {
                 quranManager.ensureTafsirLoaded(surahNumber: activeTafsirSurah, ayahNumber: activeTafsirAyah)
             }
@@ -2105,25 +2135,13 @@ struct QuranReaderView: View {
                 quranManager.ensureTafsirLoaded(surahNumber: activeTafsirSurah, ayahNumber: activeTafsirAyah)
             }
         }
-        .onChange(of: audioManager.currentSurahNumber) { _, activeSurah in
-            if activeSurah != nil {
-                revealAudioBarAndScheduleHide()
-            } else {
-                cancelAudioBarAutoHide()
-                isAudioPlayerBarVisible = true
-            }
+        .onChange(of: audioManager.currentSurahNumber) { _, _ in
+            revealAudioBarAndScheduleHide()
         }
-        .onChange(of: isShowingAudioConfigSheet) { _, open in
-            if open {
+        .onChange(of: isAnyReaderModalPresented) { _, presented in
+            if presented {
                 cancelAudioBarAutoHide()
-            } else if audioManager.currentSurahNumber != nil {
-                scheduleAudioBarAutoHide()
-            }
-        }
-        .onChange(of: isShowingBookmarksSheet) { _, open in
-            if open {
-                cancelAudioBarAutoHide()
-            } else if audioManager.currentSurahNumber != nil {
+            } else if isAudioPlayerBarVisible {
                 scheduleAudioBarAutoHide()
             }
         }
@@ -2139,6 +2157,7 @@ struct QuranReaderView: View {
         }
         .onChange(of: isAutoScrollMode) { _, _ in
             updateIdleTimer()
+            revealAudioBarAndScheduleHide()
         }
         .onChange(of: quranManager.disableStandbyWhileReading) { _, _ in
             updateIdleTimer()
@@ -2323,7 +2342,7 @@ struct QuranReaderView: View {
 
             // Compact Aa Typography Settings Button (Arabic S/M/L/XL + Translation Toggle)
             Button {
-                showEnglishTranslation = quranManager.showTranslation
+                cancelAudioBarAutoHide()
                 isShowingTypographySheet = true
             } label: {
                 Image(systemName: "textformat.size")
@@ -2940,6 +2959,7 @@ struct QuranReaderView: View {
         HStack(spacing: 10) {
             Button {
                 isAutoScrollPaused.toggle()
+                scheduleAudioBarAutoHide()
             } label: {
                 Image(systemName: isAutoScrollPaused ? "play.fill" : "pause.fill")
                     .font(.system(size: 17, weight: .bold))
@@ -2953,6 +2973,7 @@ struct QuranReaderView: View {
             // Slower (-) Button — full 44x44 tap target, steps by 1
             Button {
                 quranManager.minutesPerJuz = min(120, round(quranManager.minutesPerJuz) + 1)
+                scheduleAudioBarAutoHide()
             } label: {
                 Image(systemName: "minus")
                     .font(.system(size: 16, weight: .bold))
@@ -2966,6 +2987,7 @@ struct QuranReaderView: View {
 
             // Current Pace Pill (Tap for 1-by-1 custom picker & slider)
             Button {
+                cancelAudioBarAutoHide()
                 isShowingPaceSheet = true
             } label: {
                 Text("\(Int(round(quranManager.minutesPerJuz))) min/juz")
@@ -2981,6 +3003,7 @@ struct QuranReaderView: View {
             // Faster (+) Button — full 44x44 tap target, steps by 1
             Button {
                 quranManager.minutesPerJuz = max(5, round(quranManager.minutesPerJuz) - 1)
+                scheduleAudioBarAutoHide()
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .bold))
@@ -2996,6 +3019,7 @@ struct QuranReaderView: View {
                     isAutoScrollMode = false
                     isAutoScrollPaused = false
                 }
+                revealAudioBarAndScheduleHide()
             } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 14, weight: .bold))
@@ -3837,10 +3861,9 @@ struct QuranReaderView: View {
         }
     }
 
-    // MARK: - 3-Second Auto-Hide Audio Player Controls
+    // MARK: - 3-Second Auto-Hide Reader Controls & Auto-Scroll Timer
 
     private func handleReaderCanvasTap() {
-        guard audioManager.currentSurahNumber != nil, !isAutoScrollMode else { return }
         if isAudioPlayerBarVisible {
             cancelAudioBarAutoHide()
             withAnimation(.easeInOut(duration: 0.24)) {
@@ -3860,25 +3883,13 @@ struct QuranReaderView: View {
 
     private func scheduleAudioBarAutoHide() {
         cancelAudioBarAutoHide()
-        guard audioManager.currentSurahNumber != nil,
-              !isShowingAudioConfigSheet,
-              !isShowingBookmarksSheet,
-              !isShowingMoreSettingsSheet,
-              !isShowingSurahJumpSheet,
-              !isShowingJuzJumpSheet,
-              !isScrubbingAudio else { return }
+        guard !isAnyReaderModalPresented else { return }
 
         audioBarAutoHideTask = Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                guard audioManager.currentSurahNumber != nil,
-                      !isShowingAudioConfigSheet,
-                      !isShowingBookmarksSheet,
-                      !isShowingMoreSettingsSheet,
-                      !isShowingSurahJumpSheet,
-                      !isShowingJuzJumpSheet,
-                      !isScrubbingAudio else { return }
+                guard !isAnyReaderModalPresented else { return }
                 withAnimation(.easeInOut(duration: 0.28)) {
                     isAudioPlayerBarVisible = false
                 }

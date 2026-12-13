@@ -218,6 +218,26 @@ struct QuranNowPlayingSheet: View {
                             }
                         }
                         .padding(.vertical, 6)
+
+                        Divider()
+                            .overlay(border)
+
+                        Toggle(isOn: $audioManager.autoAdvanceNextSurah) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "text.line.last.and.arrowtriangle.forward")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(accent)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Auto-Advance Next Surah")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(primaryText)
+                                    Text("Continue to the next Surah when playback ends")
+                                        .font(.caption2)
+                                        .foregroundStyle(secondaryText)
+                                }
+                            }
+                        }
+                        .tint(accent)
                     }
                     .padding(18)
                     .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))

@@ -40,6 +40,12 @@ final class QuranAudioManager: NSObject, ObservableObject {
         }
     }
 
+    @Published var autoAdvanceNextSurah: Bool {
+        didSet {
+            UserDefaults.standard.set(autoAdvanceNextSurah, forKey: autoAdvanceNextSurahKey)
+        }
+    }
+
     /// Audio playback speed (`0.5x ... 2.0x`, default `1.0x`).
     @Published var playbackRate: Float {
         didSet {
@@ -137,6 +143,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
 
     private let selectedReciterKey = "quran_selected_reciter_v1"
     private let backgroundAudioKey = "quran_background_audio_v1"
+    private let autoAdvanceNextSurahKey = "quran_auto_advance_next_surah_v1"
     private let playbackRateKey = "quran_playback_rate_v1"
     private let volumeKey = "quran_audio_volume_v1"
 
@@ -172,6 +179,12 @@ final class QuranAudioManager: NSObject, ObservableObject {
             self.backgroundAudioEnabled = true
         } else {
             self.backgroundAudioEnabled = UserDefaults.standard.bool(forKey: backgroundAudioKey)
+        }
+
+        if UserDefaults.standard.object(forKey: autoAdvanceNextSurahKey) == nil {
+            self.autoAdvanceNextSurah = true
+        } else {
+            self.autoAdvanceNextSurah = UserDefaults.standard.bool(forKey: autoAdvanceNextSurahKey)
         }
 
         let savedRate = UserDefaults.standard.double(forKey: playbackRateKey)
@@ -482,7 +495,7 @@ final class QuranAudioManager: NSObject, ObservableObject {
                     self.player?.playImmediately(atRate: self.playbackRate)
                     self.isPlaying = true
                     self.updateNowPlayingInfo()
-                } else if let current = self.currentSurahNumber, current < 114 {
+                } else if self.autoAdvanceNextSurah, let current = self.currentSurahNumber, current < 114 {
                     self.playNextSurah()
                 } else {
                     self.isPlaying = false

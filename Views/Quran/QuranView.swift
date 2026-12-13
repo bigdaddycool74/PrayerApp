@@ -64,18 +64,11 @@ struct QuranView: View {
                     VStack(spacing: 14) {
                         // Top Header + Audio Player Button
                         HStack(alignment: .center, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Quran")
-                                    .font(.system(size: 32, weight: .bold, design: .rounded))
-                                    .foregroundStyle(primaryText)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                                Text("\(quranManager.scriptStyle.displayName) • \(audioManager.selectedReciter.shortName)")
-                                    .font(.caption)
-                                    .foregroundStyle(secondaryText)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
+                            Text("Quran")
+                                .font(.system(size: 32, weight: .bold, design: .rounded))
+                                .foregroundStyle(primaryText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
 
                             Spacer(minLength: 6)
 
@@ -679,7 +672,7 @@ struct QuranView: View {
                 Text("No saved bookmarks yet")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(primaryText)
-                Text("Tap Bookmarks while reading any Surah to pin verses here. Your Last Read spot is always saved automatically.")
+                Text("Long-press any Ayah in the reader to bookmark it here. Your Last Read spot is always saved automatically.")
                     .font(.caption)
                     .foregroundStyle(secondaryText)
                     .multilineTextAlignment(.center)
