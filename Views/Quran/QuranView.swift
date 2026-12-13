@@ -63,33 +63,37 @@ struct QuranView: View {
                 } else {
                     VStack(spacing: 14) {
                         // Top Header + Audio Player Button
-                        HStack(alignment: .center) {
+                        HStack(alignment: .center, spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Quran")
                                     .font(.system(size: 32, weight: .bold, design: .rounded))
                                     .foregroundStyle(primaryText)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                                 Text("\(quranManager.scriptStyle.displayName) • \(audioManager.selectedReciter.shortName)")
                                     .font(.caption)
                                     .foregroundStyle(secondaryText)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                             }
 
-                            Spacer()
+                            Spacer(minLength: 6)
 
-                            HStack(spacing: 8) {
-                                // Option A: Compact Interactive Daily Wird Capsule ([pages]/[goal] p • [streak]d)
+                            HStack(spacing: 7) {
+                                // Compact Interactive Daily Wird Capsule ([pages]/[goal] p • [streak]d)
                                 Button {
                                     isShowingDailyWirdSheet = true
                                 } label: {
-                                    HStack(spacing: 6) {
+                                    HStack(spacing: 5) {
                                         ZStack {
                                             Circle()
                                                 .stroke(warmGold.opacity(0.25), lineWidth: 2)
-                                                .frame(width: 15, height: 15)
+                                                .frame(width: 14, height: 14)
 
                                             Circle()
                                                 .trim(from: 0, to: quranManager.dailyWirdFraction)
                                                 .stroke(warmGold, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                                                .frame(width: 15, height: 15)
+                                                .frame(width: 14, height: 14)
                                                 .rotationEffect(.degrees(-90))
                                         }
 
@@ -97,9 +101,11 @@ struct QuranView: View {
                                             .font(.caption.weight(.bold).monospacedDigit())
                                             .foregroundStyle(primaryText)
                                             .lineLimit(1)
+                                            .minimumScaleFactor(0.85)
+                                            .fixedSize(horizontal: true, vertical: false)
                                     }
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 7.5)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 7)
                                     .background(card, in: Capsule())
                                     .overlay(Capsule().stroke(warmGold.opacity(0.35), lineWidth: 1))
                                 }
@@ -108,23 +114,27 @@ struct QuranView: View {
                                 Button {
                                     isShowingNowPlayingSheet = true
                                 } label: {
-                                    HStack(spacing: 6) {
+                                    HStack(spacing: 5) {
                                         Image(systemName: audioManager.isPlaying ? "waveform" : "headphones")
                                             .font(.caption.weight(.bold))
                                         Text("Listen")
                                             .font(.caption.weight(.bold))
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
                                     }
                                     .foregroundStyle(audioManager.isPlaying ? .black : primaryText)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 7.5)
                                     .background(
                                         audioManager.isPlaying ? accent : card,
                                         in: Capsule()
                                     )
                                     .overlay(Capsule().stroke(border, lineWidth: 1))
+                                    .fixedSize(horizontal: true, vertical: false)
                                 }
                                 .buttonStyle(.plain)
                             }
+                            .layoutPriority(1)
                         }
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
@@ -269,7 +279,7 @@ struct QuranView: View {
         }
         .sheet(isPresented: $isShowingDailyWirdSheet) {
             DailyWirdSheet()
-                .presentationDetents([.medium])
+                .presentationDetents([.fraction(0.64), .large])
                 .presentationDragIndicator(.visible)
         }
         .onChange(of: quranManager.isLoaded) { _, loaded in

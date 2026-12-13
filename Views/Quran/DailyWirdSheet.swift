@@ -31,102 +31,110 @@ struct DailyWirdSheet: View {
         ZStack {
             bg.ignoresSafeArea()
 
-            VStack(spacing: 16) {
-                // Header
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Daily Wird & Khatmah")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(primaryText)
-                        Text("Track your daily reading goal & Mushaf progress")
-                            .font(.caption)
-                            .foregroundStyle(secondaryText)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(secondaryText)
-                            .frame(width: 30, height: 30)
-                            .background(card, in: Circle())
-                            .overlay(Circle().stroke(border, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                // Today's Pages Read Card + "+1 Page" Quick Log
-                HStack(spacing: 16) {
-                    ZStack {
-                        Circle()
-                            .stroke(primaryText.opacity(0.10), lineWidth: 6)
-                            .frame(width: 62, height: 62)
-
-                        Circle()
-                            .trim(from: 0, to: progress)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [warmGold, accent],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                style: StrokeStyle(lineWidth: 6, lineCap: .round)
-                            )
-                            .frame(width: 62, height: 62)
-                            .rotationEffect(.degrees(-90))
-                            .animation(.snappy(duration: 0.3), value: progress)
-
-                        Image(systemName: pagesToday >= goal ? "checkmark" : "book.pages.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(pagesToday >= goal ? accent : warmGold)
-                    }
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(pagesToday) / \(goal) Pages Today")
-                            .font(.title3.weight(.bold).monospacedDigit())
-                            .foregroundStyle(primaryText)
-                            .contentTransition(.numericText())
-
-                        HStack(spacing: 6) {
-                            Image(systemName: "flame.fill")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(warmGold)
-                            Text("\(streak)-Day Streak")
-                                .font(.caption.weight(.semibold))
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    // Header
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Daily Wird & Khatmah")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(primaryText)
+                            Text("Track your daily reading goal & Mushaf progress")
+                                .font(.caption)
                                 .foregroundStyle(secondaryText)
                         }
+
+                        Spacer()
+
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(secondaryText)
+                                .frame(width: 30, height: 30)
+                                .background(card, in: Circle())
+                                .overlay(Circle().stroke(border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
                     }
 
-                    Spacer()
+                    // Today's Pages Read Card + "+1 Page" Quick Log
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .stroke(primaryText.opacity(0.10), lineWidth: 5.5)
+                                .frame(width: 56, height: 56)
 
-                    Button {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            quranManager.logManualPageRead()
+                            Circle()
+                                .trim(from: 0, to: progress)
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [warmGold, accent],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    style: StrokeStyle(lineWidth: 5.5, lineCap: .round)
+                                )
+                                .frame(width: 56, height: 56)
+                                .rotationEffect(.degrees(-90))
+                                .animation(.snappy(duration: 0.3), value: progress)
+
+                            Image(systemName: pagesToday >= goal ? "checkmark" : "book.pages.fill")
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(pagesToday >= goal ? accent : warmGold)
                         }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.caption.weight(.bold))
-                            Text("1 Page")
-                                .font(.caption.weight(.bold))
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(pagesToday) / \(goal) Pages")
+                                .font(.headline.weight(.bold).monospacedDigit())
+                                .foregroundStyle(primaryText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .contentTransition(.numericText())
+
+                            HStack(spacing: 5) {
+                                Image(systemName: "flame.fill")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(warmGold)
+                                Text("\(streak)-Day Streak")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(secondaryText)
+                                    .lineLimit(1)
+                            }
                         }
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 9)
-                        .background(warmGold, in: Capsule())
+                        .layoutPriority(1)
+
+                        Spacer(minLength: 6)
+
+                        Button {
+                            withAnimation(.snappy(duration: 0.22)) {
+                                quranManager.logManualPageRead()
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(.caption.weight(.bold))
+                                Text("1 Page")
+                                    .font(.caption.weight(.bold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8.5)
+                            .background(warmGold, in: Capsule())
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .buttonStyle(.plain)
+                        .sensoryFeedback(.impact(weight: .light), trigger: pagesToday)
                     }
-                    .buttonStyle(.plain)
-                    .sensoryFeedback(.impact(weight: .light), trigger: pagesToday)
-                }
-                .padding(16)
-                .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(border, lineWidth: 1)
-                )
+                    .padding(16)
+                    .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(border, lineWidth: 1)
+                    )
 
                 // Daily Goal Stepper (- / +)
                 HStack {
@@ -205,6 +213,8 @@ struct DailyWirdSheet: View {
                             Text("Reset Khatmah")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(Color.red.opacity(0.85))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .background(Color.red.opacity(0.10), in: Capsule())
@@ -238,10 +248,11 @@ struct DailyWirdSheet: View {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .stroke(border, lineWidth: 1)
                 )
-
-                Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 28)
             }
-            .padding(20)
         }
         .alert("Reset Khatmah Progress?", isPresented: $isShowingResetConfirmation) {
             Button("Cancel", role: .cancel) {}
