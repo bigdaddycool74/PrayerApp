@@ -68,7 +68,7 @@ struct QiblaView: View {
             }
 
             GeometryReader { geo in
-                let dialDiameter = min(max(geo.size.width - 32, 296), 368)
+                let dialDiameter = min(max(geo.size.width - 56, 268), 340)
 
                 VStack(spacing: 24) {
                     topLocationPill(card: card, primaryText: primaryText, border: border, accent: accent)
@@ -136,7 +136,7 @@ struct QiblaView: View {
     ) -> some View {
         let radius = d / 2
         let cardinalRadius = radius - 30
-        let kaabaRimRadius = radius - 4
+        let kaabaRimRadius = radius - 6
 
         return ZStack {
             // Soft outer halo when aligned
@@ -240,7 +240,8 @@ struct QiblaView: View {
         Text(title)
             .font(.system(size: title == "N" ? 18 : 16, weight: .bold, design: .rounded))
             .foregroundStyle(color)
-            .rotationEffect(.degrees(-angle + displayHeading))
+            .rotationEffect(.degrees(displayHeading - angle))
+            .animation(.interpolatingSpring(stiffness: 115, damping: 18), value: displayHeading)
             .offset(y: -radius)
             .rotationEffect(.degrees(angle))
     }
@@ -254,27 +255,29 @@ struct QiblaView: View {
                         colors: [(isAligned ? emerald : goldAccent).opacity(0.55), .clear],
                         center: .center,
                         startRadius: 2,
-                        endRadius: 26
+                        endRadius: 23
                     )
                 )
-                .frame(width: 52, height: 52)
+                .frame(width: 46, height: 46)
 
             Circle()
                 .fill(isAligned ? emerald : goldAccent)
-                .frame(width: 34, height: 34)
-                .shadow(color: (isAligned ? emerald : goldAccent).opacity(0.55), radius: 8)
+                .frame(width: 32, height: 32)
+                .shadow(color: (isAligned ? emerald : goldAccent).opacity(0.55), radius: 7)
 
             // Stylized Kaaba cube with gold Kiswah stripe
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                     .fill(Color(red: 0.08, green: 0.09, blue: 0.11))
-                    .frame(width: 17, height: 17)
+                    .frame(width: 16, height: 16)
 
                 Rectangle()
                     .fill(goldAccent)
-                    .frame(width: 17, height: 2.5)
+                    .frame(width: 16, height: 2.5)
                     .padding(.top, 4)
             }
+            .rotationEffect(.degrees(displayHeading - qiblaBearing))
+            .animation(.interpolatingSpring(stiffness: 115, damping: 18), value: displayHeading)
         }
     }
 
