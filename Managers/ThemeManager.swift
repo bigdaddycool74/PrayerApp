@@ -127,7 +127,7 @@ final class ThemeManager: ObservableObject {
     func secondaryTextColor(systemScheme: ColorScheme) -> Color {
         isDark(systemScheme: systemScheme)
             ? Color.white.opacity(0.6)
-            : Color(red: 0.35, green: 0.40, blue: 0.47)
+            : Color(red: 0.27, green: 0.32, blue: 0.39)
     }
 
     func subtleBorderColor(systemScheme: ColorScheme) -> Color {

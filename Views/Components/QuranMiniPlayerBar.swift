@@ -10,10 +10,11 @@ struct QuranMiniPlayerBar: View {
     let onExpand: () -> Void
 
     var body: some View {
+        let isDark = themeManager.isDark(systemScheme: systemScheme)
         let card = themeManager.cardSurfaceColor(systemScheme: systemScheme)
         let primaryText = themeManager.primaryTextColor(systemScheme: systemScheme)
         let secondaryText = themeManager.secondaryTextColor(systemScheme: systemScheme)
-        let border = themeManager.subtleBorderColor(systemScheme: systemScheme)
+        let border = isDark ? themeManager.subtleBorderColor(systemScheme: systemScheme) : Color.black.opacity(0.12)
         let accent = themeManager.accentColor
 
         if let surahNum = audioManager.currentSurahNumber {
@@ -98,7 +99,7 @@ struct QuranMiniPlayerBar: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(border, lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+            .shadow(color: .black.opacity(isDark ? 0.28 : 0.12), radius: 14, y: 6)
         }
     }
 }

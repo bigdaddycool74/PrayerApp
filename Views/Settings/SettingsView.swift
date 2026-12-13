@@ -184,6 +184,7 @@ struct SettingsView: View {
                             .padding(.bottom, 124)
                         }
                     }
+                    .contentMargins(.bottom, 36, for: .scrollContent)
                 }
                 .padding(.horizontal, 20)
             }
@@ -1015,10 +1016,10 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Alhamdu lillaahi Rabbil 'aalameen")
                                     .font(.system(size: CGFloat(draftTranslationFontSize)).italic())
-                                    .foregroundStyle(accent.opacity(0.92))
+                                    .foregroundStyle(isDark ? accent.opacity(0.92) : primaryText.opacity(0.86))
                                 Text("[All] praise is [due] to Allah, Lord of the worlds")
                                     .font(.system(size: CGFloat(draftTranslationFontSize)))
-                                    .foregroundStyle(secondaryText)
+                                    .foregroundStyle(isDark ? secondaryText : primaryText.opacity(0.76))
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
@@ -1057,8 +1058,8 @@ struct SettingsView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(primaryText)
                                 Text("\(Int(draftTafsirFontSize)) pt • \(quranManager.selectedTafsir.shortName)")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(secondaryText)
+                                    .font(.caption2.weight(.medium).monospacedDigit())
+                                    .foregroundStyle(isDark ? secondaryText : primaryText.opacity(0.72))
                             }
                             Spacer()
                             NavigationLink(value: SettingsSectionDestination.quranTafsir) {
@@ -1226,6 +1227,7 @@ struct SettingsView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 124)
             }
+            .contentMargins(.bottom, 36, for: .scrollContent)
             .clipped()
         }
         .navigationTitle("Quran & Audio")
@@ -1486,6 +1488,7 @@ struct SettingsView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 124)
             }
+            .contentMargins(.bottom, 36, for: .scrollContent)
         }
         .navigationTitle("Tafsir")
         .navigationBarTitleDisplayMode(.inline)
@@ -2005,6 +2008,7 @@ struct SettingsView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 124)
             }
+            .contentMargins(.bottom, 36, for: .scrollContent)
         }
         .navigationTitle("Hijri Calendar & Events")
         .navigationBarTitleDisplayMode(.inline)

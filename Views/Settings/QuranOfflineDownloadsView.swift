@@ -213,6 +213,7 @@ struct QuranOfflineDownloadsView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 124)
             }
+            .contentMargins(.bottom, 36, for: .scrollContent)
             .clipped()
         }
         .navigationTitle("Offline Downloads")

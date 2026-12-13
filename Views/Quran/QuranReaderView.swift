@@ -2046,8 +2046,13 @@ struct QuranReaderView: View {
             // Floating Top Quarter-Juz Remaining Timer Pill when Auto-Scrolling (positioned cleanly below nav bar)
             if isAutoScrollMode && isAudioPlayerBarVisible {
                 VStack {
-                    quarterJuzPacingPill(accent: accent)
-                        .padding(.top, 84)
+                    quarterJuzPacingPill(
+                        isDark: isDark,
+                        primaryText: primaryText,
+                        border: border,
+                        accent: accent
+                    )
+                    .padding(.top, 92)
                     Spacer()
                 }
                 .allowsHitTesting(false)
@@ -2058,8 +2063,14 @@ struct QuranReaderView: View {
             if isAudioPlayerBarVisible {
                 VStack(spacing: 8) {
                     if isAutoScrollMode {
-                        autoScrollControlPill(accent: accent)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        autoScrollControlPill(
+                            isDark: isDark,
+                            primaryText: primaryText,
+                            border: border,
+                            accent: accent
+                        )
+                        .padding(.horizontal, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     } else if audioManager.currentSurahNumber != nil {
                         readerAudioPlayerDock(
                             isDark: isDark,
@@ -2400,37 +2411,43 @@ struct QuranReaderView: View {
 
     // MARK: - Quarter-Juz Remaining Floating Pill (Screen 2)
 
-    private func quarterJuzPacingPill(accent: Color) -> some View {
+    private func quarterJuzPacingPill(
+        isDark: Bool,
+        primaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
         let mins = quarterJuzRemainingSeconds / 60
         let secs = quarterJuzRemainingSeconds % 60
+        let fg = isDark ? Color.white : primaryText
+        let pillBg = isDark ? Color.black.opacity(0.86) : Color.white.opacity(0.96)
+        let pillBorder = isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.12)
 
-        return VStack(spacing: 6) {
+        return HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.25), lineWidth: 2.5)
-                    .frame(width: 34, height: 34)
+                    .stroke(fg.opacity(0.20), lineWidth: 2.5)
+                    .frame(width: 28, height: 28)
                 Circle()
                     .trim(from: 0, to: scrollFractionForUI)
                     .stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .frame(width: 34, height: 34)
+                    .frame(width: 28, height: 28)
                     .rotationEffect(.degrees(-90))
                 Image(systemName: isAutoScrollPaused ? "pause.fill" : "chevron.down")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(fg)
             }
 
             Text("¼ Juz: \(mins)m \(secs)s remaining")
                 .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(fg)
+                .lineLimit(1)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .background(.black.opacity(0.84), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.16), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.45), radius: 12, y: 4)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(pillBg, in: Capsule())
+        .overlay(Capsule().stroke(pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(isDark ? 0.45 : 0.14), radius: 10, y: 4)
     }
 
     // MARK: - Verse Cards Body
@@ -2955,17 +2972,27 @@ struct QuranReaderView: View {
 
     // MARK: - Floating Auto-Scroll Speed Control Pill (1-by-1 Fine Control + Large Hit Targets)
 
-    private func autoScrollControlPill(accent: Color) -> some View {
-        HStack(spacing: 10) {
+    private func autoScrollControlPill(
+        isDark: Bool,
+        primaryText: Color,
+        border: Color,
+        accent: Color
+    ) -> some View {
+        let fg = isDark ? Color.white : primaryText
+        let btnFill = isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.07)
+        let pillBg = isDark ? Color(white: 0.10).opacity(0.95) : Color.white.opacity(0.97)
+        let pillBorder = isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.12)
+
+        return HStack(spacing: 10) {
             Button {
                 isAutoScrollPaused.toggle()
                 scheduleAudioBarAutoHide()
             } label: {
                 Image(systemName: isAutoScrollPaused ? "play.fill" : "pause.fill")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(fg)
                     .frame(width: 44, height: 44)
-                    .background(Color.white.opacity(0.14), in: Circle())
+                    .background(btnFill, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -2977,9 +3004,9 @@ struct QuranReaderView: View {
             } label: {
                 Image(systemName: "minus")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(fg)
                     .frame(width: 44, height: 44)
-                    .background(Color.white.opacity(0.12), in: Circle())
+                    .background(btnFill, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -2992,10 +3019,10 @@ struct QuranReaderView: View {
             } label: {
                 Text("\(Int(round(quranManager.minutesPerJuz))) min/juz")
                     .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(accent)
+                    .foregroundStyle(isDark ? accent : primaryText)
                     .padding(.horizontal, 14)
                     .frame(height: 44)
-                    .background(Color.white.opacity(0.10), in: Capsule())
+                    .background(btnFill, in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -3007,9 +3034,9 @@ struct QuranReaderView: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(fg)
                     .frame(width: 44, height: 44)
-                    .background(Color.white.opacity(0.12), in: Circle())
+                    .background(btnFill, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -3023,18 +3050,18 @@ struct QuranReaderView: View {
             } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(fg)
                     .frame(width: 44, height: 44)
-                    .background(Color.white.opacity(0.14), in: Circle())
+                    .background(btnFill, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Color(white: 0.10).opacity(0.95), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
-        .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
+        .background(pillBg, in: Capsule())
+        .overlay(Capsule().stroke(pillBorder, lineWidth: 1))
+        .shadow(color: .black.opacity(isDark ? 0.50 : 0.14), radius: 14, y: 6)
     }
 
     // MARK: - Helper Navigation
@@ -4099,9 +4126,9 @@ struct QuranReaderView: View {
         .padding(.bottom, 10)
         .background(isDark ? Color(white: 0.08).opacity(0.97) : Color.white.opacity(0.97))
         .overlay(alignment: .top) {
-            Rectangle().fill(border).frame(height: 0.5)
+            Rectangle().fill(isDark ? border : Color.black.opacity(0.12)).frame(height: 0.5)
         }
-        .shadow(color: .black.opacity(0.35), radius: 14, y: -4)
+        .shadow(color: .black.opacity(isDark ? 0.35 : 0.12), radius: 14, y: -4)
     }
 
     // MARK: - Audio Configuration Sheet (Screens 3 & 4: Reciter, Translation, Volume & AirPlay, Playback Speed, Repeat)
