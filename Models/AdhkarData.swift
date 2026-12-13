@@ -146,8 +146,8 @@ enum AdhkarData {
                 category: .peaceWellBeing,
                 title: "Contentment with Allah",
                 arabic: "رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا",
-                transliteration: "Raditu billahi Rabban, wa bil-Islami dinan, wa bi-Muhammadin (ﷺ) nabiyya.",
-                translation: "I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad (ﷺ) as my Prophet.",
+                transliteration: "Raditu billahi Rabban, wa bil-Islami dinan, wa bi-Muhammadin (peace be upon him) nabiyya.",
+                translation: "I am pleased with Allah as my Lord, with Islam as my religion, and with Muhammad (peace be upon him) as my Prophet.",
                 targetCount: 3,
                 reference: "Abu Dawud & Ahmad • 3×"
             ),

@@ -40,71 +40,75 @@ struct AdhkarView: View {
         ZStack {
             bg.ignoresSafeArea()
 
-            VStack(spacing: 14) {
-                // Top Header + Reset Button
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Adhkar")
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
-                            .foregroundStyle(primaryText)
-                        Text("\(selectedPeriod.rawValue) • \(completedItemsCount)/\(currentItems.count) Completed")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(completedItemsCount == currentItems.count ? emerald : secondaryText)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        resetCurrentPeriod()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.counterclockwise")
-                                .font(.caption.weight(.bold))
-                            Text("Reset")
-                                .font(.caption.weight(.bold))
+            VStack(spacing: 0) {
+                VStack(spacing: 12) {
+                    // Top Header + Reset Button
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Adhkar")
+                                .font(.system(size: 32, weight: .bold, design: .rounded))
+                                .foregroundStyle(primaryText)
+                            Text("\(selectedPeriod.rawValue) • \(completedItemsCount)/\(currentItems.count) Completed")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(completedItemsCount == currentItems.count ? emerald : secondaryText)
                         }
-                        .foregroundStyle(primaryText.opacity(0.88))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(card, in: Capsule())
-                        .overlay(Capsule().stroke(border, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
 
-                // Morning / Evening Segmented Switcher
-                HStack(spacing: 6) {
-                    ForEach(AdhkarPeriod.allCases) { period in
-                        let isSelected = selectedPeriod == period
+                        Spacer()
+
                         Button {
-                            withAnimation(.snappy(duration: 0.22)) {
-                                selectedPeriod = period
-                            }
+                            resetCurrentPeriod()
                         } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: period.systemIcon)
-                                    .font(.caption.weight(.semibold))
-                                Text(period.rawValue)
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(.caption.weight(.bold))
+                                Text("Reset")
                                     .font(.caption.weight(.bold))
                             }
-                            .foregroundStyle(isSelected ? .black : primaryText.opacity(0.82))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                            .background(
-                                isSelected ? accent : card,
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(isSelected ? .clear : border, lineWidth: 1)
-                            )
+                            .foregroundStyle(primaryText.opacity(0.88))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(card, in: Capsule())
+                            .overlay(Capsule().stroke(border, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+
+                    // Morning / Evening Segmented Switcher
+                    HStack(spacing: 6) {
+                        ForEach(AdhkarPeriod.allCases) { period in
+                            let isSelected = selectedPeriod == period
+                            Button {
+                                withAnimation(.snappy(duration: 0.22)) {
+                                    selectedPeriod = period
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: period.systemIcon)
+                                        .font(.caption.weight(.semibold))
+                                    Text(period.rawValue)
+                                        .font(.caption.weight(.bold))
+                                }
+                                .foregroundStyle(isSelected ? .black : primaryText.opacity(0.82))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(
+                                    isSelected ? accent : card,
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(isSelected ? .clear : border, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 20)
                 }
-                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
+                .background(bg)
 
                 // Grouped Adhkar Cards
                 ScrollView(showsIndicators: false) {
@@ -150,8 +154,10 @@ struct AdhkarView: View {
                         .padding(.top, 4)
                     }
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 24)
+                    .padding(.top, 6)
+                    .padding(.bottom, 52)
                 }
+                .clipped()
             }
         }
         .onAppear {
@@ -330,10 +336,14 @@ struct AdhkarView: View {
 
                     Text(QuranSajdahCatalog.rulingNote)
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(primaryText.opacity(0.84))
-                        .padding(10)
+                        .foregroundStyle(primaryText.opacity(0.92))
+                        .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(warmGold.opacity(isDark ? 0.12 : 0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(warmGold.opacity(isDark ? 0.14 : 0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(warmGold.opacity(0.30), lineWidth: 0.8)
+                        )
 
                     ForEach(QuranSajdahCatalog.allSupplications) { sup in
                         VStack(alignment: .leading, spacing: 8) {
@@ -343,25 +353,25 @@ struct AdhkarView: View {
                                 .foregroundStyle(warmGold)
 
                             Text(sup.arabic)
-                                .font(.system(size: 19, weight: .medium, design: .serif))
+                                .font(.system(size: 20, weight: .medium, design: .serif))
                                 .foregroundStyle(primaryText)
                                 .multilineTextAlignment(.trailing)
-                                .lineSpacing(7)
+                                .lineSpacing(8)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .environment(\.layoutDirection, .rightToLeft)
 
                             Text(sup.transliteration)
                                 .font(.caption.italic())
-                                .foregroundStyle(warmGold.opacity(isDark ? 0.90 : 0.85))
+                                .foregroundStyle(warmGold.opacity(isDark ? 0.92 : 0.85))
 
                             Text(sup.translation)
                                 .font(.caption)
-                                .foregroundStyle(secondaryText)
-                                .lineSpacing(2)
+                                .foregroundStyle(primaryText.opacity(isDark ? 0.80 : 0.72))
+                                .lineSpacing(2.5)
 
                             Text(sup.source)
                                 .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .foregroundStyle(secondaryText.opacity(0.8))
+                                .foregroundStyle(secondaryText)
                         }
                         .padding(.vertical, 4)
 
@@ -376,10 +386,14 @@ struct AdhkarView: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .background(card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(card)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(isSajdahReferenceExpanded ? warmGold.opacity(0.45) : border, lineWidth: 1)
+                .stroke(isSajdahReferenceExpanded ? warmGold.opacity(0.45) : border, lineWidth: isSajdahReferenceExpanded ? 1.2 : 1)
         )
     }
 
