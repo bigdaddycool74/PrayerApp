@@ -6,6 +6,7 @@ struct PrayerView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var notificationManager: NotificationManager
     @EnvironmentObject private var quranManager: QuranManager
+    @EnvironmentObject private var ramadanFastStore: RamadanFastStore
     @Environment(\.colorScheme) private var systemScheme
 
     private let warmGold = Color(red: 0.831, green: 0.686, blue: 0.216) // #D4AF37
@@ -16,6 +17,7 @@ struct PrayerView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var swipeTransitionDirection: Int = 1
     @State private var isShowingCalendarPicker: Bool = false
+    @State private var isShowingRamadanFastSheet: Bool = false
 
     /// Active prayer slot whose notification mode sheet is open.
     @State private var activeNotificationSheetSlot: PrayerSlot?
@@ -60,8 +62,23 @@ struct PrayerView: View {
             CalendarPickerView()
                 .environmentObject(prayerManager)
                 .environmentObject(themeManager)
+                .environmentObject(ramadanFastStore)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $isShowingRamadanFastSheet) {
+            let info = RamadanFastStore.ramadanInfo(
+                for: prayerManager.selectedDate,
+                hijriDayOffset: prayerManager.hijriDayOffset
+            )
+            RamadanFastSheet(
+                initialHijriYear: info?.hijriYear,
+                initialDay: info?.day
+            )
+            .environmentObject(prayerManager)
+            .environmentObject(ramadanFastStore)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         .sheet(item: $activeNotificationSheetSlot) { slot in
             notificationModePickerSheet(
@@ -334,8 +351,15 @@ struct PrayerView: View {
                 }
                 .frame(height: 18)
 
+                let ramadanInfo = RamadanFastStore.ramadanInfo(
+                    for: prayerManager.selectedDate,
+                    hijriDayOffset: prayerManager.hijriDayOffset
+                )
                 let showFridayKahf = prayerManager.isFriday(prayerManager.selectedDate) && prayerManager.showAlKahfFridayShortcut
-                if showFridayKahf {
+                if let ramadanInfo {
+                    ramadanDateCardPill(info: ramadanInfo, isDark: isDark)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else if showFridayKahf {
                     Button {
                         quranManager.pendingSurahToOpen = 18
                         withAnimation(.snappy(duration: 0.25)) {
@@ -387,6 +411,52 @@ struct PrayerView: View {
                 .stroke(border, lineWidth: 1)
         )
         .gesture(horizontalDateSwipeGesture)
+    }
+
+    private func ramadanDateCardPill(info: RamadanDateInfo, isDark: Bool) -> some View {
+        let fasted = ramadanFastStore.fastedCount(for: info.hijriYear)
+        let qada = ramadanFastStore.qadaRemainingCount
+        let isFuture = RamadanFastStore.isFutureRamadanDay(
+            hijriYear: info.hijriYear,
+            day: info.day,
+            hijriDayOffset: prayerManager.hijriDayOffset
+        )
+        let summaryText = qada > 0
+            ? "\(fasted)/30 Fasted • \(qada) Qada"
+            : "\(fasted)/30 Fasted • Day \(info.day)"
+
+        return Button {
+            isShowingRamadanFastSheet = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "moon.stars.fill")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(warmGold)
+
+                Text(summaryText)
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(isDark ? Color(red: 0.94, green: 0.80, blue: 0.36) : Color(red: 0.62, green: 0.48, blue: 0.08))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                Text(isFuture ? "Upcoming" : "Log Day")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(isFuture ? (isDark ? Color.white.opacity(0.65) : Color.black.opacity(0.55)) : .black)
+                    .padding(.horizontal, 5.5)
+                    .padding(.vertical, 1.5)
+                    .background(
+                        Capsule().fill(isFuture ? Color.white.opacity(isDark ? 0.12 : 0.10) : warmGold)
+                    )
+                    .fixedSize()
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 4)
+            .frame(height: 20)
+            .background(Capsule().fill(warmGold.opacity(isDark ? 0.16 : 0.13)))
+            .overlay(Capsule().stroke(warmGold.opacity(0.45), lineWidth: 0.8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Ramadan Fasting Tracker: \(summaryText)")
     }
 
     private func hijriEventPill(event: HijriEventBadge, isDark: Bool) -> some View {
@@ -797,5 +867,6 @@ struct PrayerView: View {
         .environmentObject(ThemeManager())
         .environmentObject(NotificationManager())
         .environmentObject(QuranManager())
+        .environmentObject(RamadanFastStore())
 }
 #endif

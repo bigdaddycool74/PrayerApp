@@ -9,6 +9,7 @@ struct PrayerTimesApp: App {
     @StateObject private var quranManager = QuranManager()
     @StateObject private var quranAudioManager = QuranAudioManager()
     @StateObject private var liveActivityManager = LiveActivityManager()
+    @StateObject private var ramadanFastStore = RamadanFastStore()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -21,6 +22,7 @@ struct PrayerTimesApp: App {
                 .environmentObject(quranManager)
                 .environmentObject(quranAudioManager)
                 .environmentObject(liveActivityManager)
+                .environmentObject(ramadanFastStore)
                 .preferredColorScheme(themeManager.appearanceMode.colorScheme)
                 .onAppear {
                     locationManager.onLocationChanged = { newCoord in

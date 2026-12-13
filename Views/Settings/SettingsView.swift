@@ -25,10 +25,12 @@ struct SettingsView: View {
     @EnvironmentObject private var quranManager: QuranManager
     @EnvironmentObject private var audioManager: QuranAudioManager
     @EnvironmentObject private var liveActivityManager: LiveActivityManager
+    @EnvironmentObject private var ramadanFastStore: RamadanFastStore
     @Environment(\.colorScheme) private var systemScheme
 
     @State private var navigationPath: [SettingsSectionDestination] = []
     @State private var isShowingTajweedLegend: Bool = false
+    @State private var isShowingRamadanFastSheet: Bool = false
     @State private var draftFontSize: Double = 32
     @State private var draftTranslationFontSize: Double = 15
     @State private var draftTafsirFontSize: Double = 22
@@ -248,7 +250,8 @@ struct SettingsView: View {
                             notificationManager: notificationManager,
                             quranManager: quranManager,
                             themeManager: themeManager,
-                            liveActivityManager: liveActivityManager
+                            liveActivityManager: liveActivityManager,
+                            ramadanFastStore: ramadanFastStore
                         )
                         backupAlertTitle = "Backup Restored"
                         backupAlertMessage = "Merged \(summary.prayerDaysCount) prayer tracking days, \(summary.bookmarksCount) Quran bookmarks, and restored all settings."
@@ -269,6 +272,13 @@ struct SettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(backupAlertMessage)
+        }
+        .sheet(isPresented: $isShowingRamadanFastSheet) {
+            RamadanFastSheet()
+                .environmentObject(prayerManager)
+                .environmentObject(ramadanFastStore)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -1667,7 +1677,10 @@ struct SettingsView: View {
             let unit = abs(prayerManager.hijriDayOffset) == 1 ? "day" : "days"
             offsetPart = "\(sign)\(prayerManager.hijriDayOffset) \(unit)"
         }
-        return "\(offsetPart) • Badges \(prayerManager.showHijriEventBadges ? "On" : "Off")"
+        let qadaPart = ramadanFastStore.qadaRemainingCount > 0
+            ? " • \(ramadanFastStore.qadaRemainingCount) Qada"
+            : ""
+        return "\(offsetPart) • Badges \(prayerManager.showHijriEventBadges ? "On" : "Off")\(qadaPart)"
     }
 
     private func hijriCalendarSubView(
@@ -1691,6 +1704,58 @@ struct SettingsView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
+                    // Card 0: Year-Round Ramadan & Qada Tracker Row
+                    Button {
+                        isShowingRamadanFastSheet = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Color(red: 0.831, green: 0.686, blue: 0.216).opacity(isDark ? 0.18 : 0.14))
+                                    .frame(width: 40, height: 40)
+                                Image(systemName: "moon.stars.fill")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(Color(red: 0.831, green: 0.686, blue: 0.216))
+                            }
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Ramadan & Qada Tracker")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(primaryText)
+                                Text("Review Ramadan logs & track make-up fasts year-round")
+                                    .font(.caption2)
+                                    .foregroundStyle(secondaryText)
+                                    .lineLimit(2)
+                            }
+
+                            Spacer(minLength: 6)
+
+                            if ramadanFastStore.qadaRemainingCount > 0 {
+                                Text("\(ramadanFastStore.qadaRemainingCount) Qada")
+                                    .font(.caption2.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(Color(red: 0.961, green: 0.620, blue: 0.043))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        Color(red: 0.961, green: 0.620, blue: 0.043).opacity(isDark ? 0.18 : 0.14),
+                                        in: Capsule()
+                                    )
+                                    .fixedSize()
+                            }
+
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(secondaryText.opacity(0.65))
+                        }
+                        .padding(14)
+                        .background(card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(border, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+
                     // Card 1: Moon-Sighting Offset Stepper (-2 to +2) + Live Preview
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
@@ -2143,5 +2208,6 @@ struct SettingsView: View {
         .environmentObject(QuranManager())
         .environmentObject(QuranAudioManager())
         .environmentObject(LiveActivityManager())
+        .environmentObject(RamadanFastStore())
 }
 #endif

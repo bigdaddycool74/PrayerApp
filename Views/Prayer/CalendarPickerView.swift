@@ -10,6 +10,7 @@ enum CalendarDisplaySystem: String, CaseIterable, Identifiable {
 struct CalendarPickerView: View {
     @EnvironmentObject private var prayerManager: PrayerManager
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var ramadanFastStore: RamadanFastStore
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
 
@@ -302,6 +303,14 @@ struct CalendarPickerView: View {
             : prayerManager.gregorianCalendar.component(.day, from: realDate)
 
         let event = prayerManager.hijriEvent(for: realDate)
+        let ramadanInfo = RamadanFastStore.ramadanInfo(
+            for: realDate,
+            hijriDayOffset: prayerManager.hijriDayOffset
+        )
+        let ramadanStatus: RamadanDayStatus = {
+            guard let info = ramadanInfo else { return .unlogged }
+            return ramadanFastStore.status(hijriYear: info.hijriYear, day: info.day)
+        }()
 
         return Button {
             withAnimation(.snappy(duration: 0.22)) {
@@ -323,9 +332,23 @@ struct CalendarPickerView: View {
                         isSelected ? .black.opacity(0.75) : secondaryText.opacity(0.7)
                     )
 
-                // Subtle 4pt Hijri event indicator dot directly beneath secondary date number
+                // Subtle 4pt status/event indicator dot directly beneath secondary date number
                 Group {
-                    if let event {
+                    if ramadanStatus == .fasted {
+                        Circle()
+                            .fill(
+                                isSelected
+                                    ? Color.black.opacity(0.70)
+                                    : Color(red: 0.063, green: 0.725, blue: 0.506) // Emerald #10B981
+                            )
+                    } else if ramadanStatus == .excusedQada {
+                        Circle()
+                            .fill(
+                                isSelected
+                                    ? Color.black.opacity(0.70)
+                                    : Color(red: 0.961, green: 0.620, blue: 0.043) // Amber #F59E0B
+                            )
+                    } else if let event {
                         if event.category == .eid {
                             Circle()
                                 .fill(
@@ -450,5 +473,6 @@ struct CalendarPickerView: View {
     CalendarPickerView()
         .environmentObject(PrayerManager())
         .environmentObject(ThemeManager())
+        .environmentObject(RamadanFastStore())
 }
 #endif

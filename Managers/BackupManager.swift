@@ -19,6 +19,7 @@ struct PrayerAppBackupPayload: Codable {
     let notificationsEnabled: Bool
     let selectedAthanReciterID: String
     let notificationModesByPrayer: [String: String]
+    let ramadanFastState: RamadanFastState?
 }
 
 struct BackupRestoreSummary {
@@ -106,7 +107,8 @@ enum BackupManager {
             adhkarDailyCounts: adhkarCounts,
             notificationsEnabled: notificationManager.isPrayerNotificationsEnabled,
             selectedAthanReciterID: notificationManager.selectedAthanReciterID,
-            notificationModesByPrayer: modesRaw
+            notificationModesByPrayer: modesRaw,
+            ramadanFastState: RamadanFastPersistence.load()
         )
 
         let encoder = JSONEncoder()
@@ -122,7 +124,8 @@ enum BackupManager {
         notificationManager: NotificationManager,
         quranManager: QuranManager,
         themeManager: ThemeManager,
-        liveActivityManager: LiveActivityManager
+        liveActivityManager: LiveActivityManager,
+        ramadanFastStore: RamadanFastStore
     ) async throws -> BackupRestoreSummary {
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
@@ -205,6 +208,11 @@ enum BackupManager {
             modesRaw: payload.notificationModesByPrayer
         )
         await notificationManager.rescheduleNotifications()
+
+        // 5b. Restore Ramadan fasting & Qada records if present in backup
+        if let restoredRamadan = payload.ramadanFastState {
+            ramadanFastStore.restoreFromBackup(restoredRamadan)
+        }
 
         // 6. Reload all WidgetKit timelines
         #if canImport(WidgetKit)

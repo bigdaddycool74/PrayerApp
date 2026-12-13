@@ -58,5 +58,6 @@ struct ContentView: View {
         .environmentObject(QuranManager())
         .environmentObject(QuranAudioManager())
         .environmentObject(LiveActivityManager())
+        .environmentObject(RamadanFastStore())
 }
 #endif
