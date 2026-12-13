@@ -209,11 +209,16 @@ struct QuranOfflineDownloadsView: View {
                         }
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
+            .clipped()
         }
         .navigationTitle("Offline Downloads")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(bg, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .alert("Delete All Downloads?", isPresented: $isConfirmingClearAll) {
             Button("Cancel", role: .cancel) {}
             Button("Delete All", role: .destructive) {

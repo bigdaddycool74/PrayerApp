@@ -181,7 +181,7 @@ struct SettingsView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.top, 12)
-                            .padding(.bottom, 16)
+                            .padding(.bottom, 88)
                         }
                     }
                 }
@@ -480,7 +480,9 @@ struct SettingsView: View {
                         )
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
         }
         .navigationTitle("Notifications")
@@ -520,7 +522,9 @@ struct SettingsView: View {
                         accent: accent
                     )
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
         }
         .navigationTitle("Athan Voice")
@@ -820,7 +824,9 @@ struct SettingsView: View {
                             .stroke(border, lineWidth: 1)
                     )
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
         }
         .onAppear {
@@ -1216,11 +1222,16 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
+            .clipped()
         }
         .navigationTitle("Quran & Audio")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(bg, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
     }
 
     // MARK: - 1d. Quran Font & Script Presets Sub-View (4 Cards Like Screen 1)
@@ -1341,7 +1352,9 @@ struct SettingsView: View {
                     .background(card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 1))
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
         }
         .navigationTitle("Quran Font")
@@ -1469,7 +1482,9 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
         }
         .navigationTitle("Tafsir")
@@ -1536,7 +1551,7 @@ struct SettingsView: View {
                                 .foregroundStyle(accent)
                         }
 
-                        HStack(spacing: 16) {
+                        HStack(spacing: 0) {
                             ForEach(AccentTheme.allCases) { theme in
                                 let isSelected = themeManager.accentTheme == theme
                                 Button {
@@ -1559,11 +1574,13 @@ struct SettingsView: View {
                                                 .foregroundStyle(.black)
                                         }
                                     }
+                                    .frame(width: 50, height: 50)
+                                    .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 6)
                     }
                 }
                 .padding(18)
@@ -1575,7 +1592,9 @@ struct SettingsView: View {
 
                 Spacer()
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 88)
         }
         .navigationTitle("Appearance & Theme")
         .navigationBarTitleDisplayMode(.inline)
@@ -1659,7 +1678,9 @@ struct SettingsView: View {
                             .stroke(border, lineWidth: 1)
                     )
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
         }
         .navigationTitle("Calculation Method")
@@ -1980,7 +2001,9 @@ struct SettingsView: View {
                             .stroke(border, lineWidth: 1)
                     )
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
         }
         .navigationTitle("Hijri Calendar & Events")
@@ -2190,7 +2213,9 @@ struct SettingsView: View {
                             .stroke(border, lineWidth: 1)
                     )
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 88)
             }
         }
         .navigationTitle("Backup & Restore")
