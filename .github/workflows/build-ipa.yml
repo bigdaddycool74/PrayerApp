@@ -228,7 +228,7 @@ jobs:
           base = os.environ["BASE_URL"]
           ver = os.environ["SHORT_VER"]
           app = {
-              "name": "Prayer Qibla",
+              "name": "Prayer & Quran",
               "bundleIdentifier": os.environ["BUNDLE_ID"],
               "developerName": "bigdaddycool74",
               "subtitle": "Prayer times, Qibla & Quran",
