@@ -181,7 +181,7 @@ struct SettingsView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.top, 12)
-                            .padding(.bottom, 88)
+                            .padding(.bottom, 124)
                         }
                     }
                 }
@@ -482,7 +482,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
         }
         .navigationTitle("Notifications")
@@ -524,7 +524,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
         }
         .navigationTitle("Athan Voice")
@@ -826,7 +826,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
         }
         .onAppear {
@@ -1224,7 +1224,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
             .clipped()
         }
@@ -1354,7 +1354,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
         }
         .navigationTitle("Quran Font")
@@ -1484,7 +1484,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
         }
         .navigationTitle("Tafsir")
@@ -1594,7 +1594,7 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
-            .padding(.bottom, 88)
+            .padding(.bottom, 124)
         }
         .navigationTitle("Appearance & Theme")
         .navigationBarTitleDisplayMode(.inline)
@@ -1680,7 +1680,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
         }
         .navigationTitle("Calculation Method")
@@ -2003,7 +2003,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
         }
         .navigationTitle("Hijri Calendar & Events")
@@ -2128,7 +2128,9 @@ struct SettingsView: View {
 
                 Spacer()
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 124)
         }
         .navigationTitle("Location")
         .navigationBarTitleDisplayMode(.inline)
@@ -2215,7 +2217,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
         }
         .navigationTitle("Backup & Restore")

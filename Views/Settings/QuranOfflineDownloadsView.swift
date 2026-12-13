@@ -211,7 +211,7 @@ struct QuranOfflineDownloadsView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 88)
+                .padding(.bottom, 124)
             }
             .clipped()
         }
