@@ -598,7 +598,8 @@ struct PrayerView: View {
         secondaryText: Color,
         accent: Color
     ) -> some View {
-        let isHighlighted = item.isCurrent || item.isNext
+        let isActiveWindow = item.isCurrent && item.slot.isObligatoryPrayer
+        let isHighlighted = isActiveWindow || item.isNext
         let canTrack = prayerManager.canTrackPrayer(item)
         let isCompleted = canTrack && prayerManager.isPrayerCompleted(item.slot)
         let notifMode = notificationManager.mode(for: item.slot)
@@ -649,7 +650,7 @@ struct PrayerView: View {
                         .font(.body.weight(isHighlighted ? .semibold : .regular))
                         .foregroundStyle(isHighlighted ? primaryText : primaryText.opacity(0.82))
 
-                    if item.isCurrent {
+                    if isActiveWindow {
                         Text("NOW")
                             .font(.system(size: 9, weight: .heavy))
                             .tracking(0.8)
@@ -674,7 +675,7 @@ struct PrayerView: View {
             Text(prayerManager.formattedTime(item.time))
                 .font(.callout.monospacedDigit().weight(isHighlighted ? .semibold : .regular))
                 .foregroundStyle(
-                    item.isCurrent ? accent :
+                    isActiveWindow ? accent :
                     item.isNext ? primaryText : secondaryText
                 )
 
@@ -707,14 +708,14 @@ struct PrayerView: View {
         .background(
             RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .fill(
-                    item.isCurrent ? accent.opacity(0.14) :
+                    isActiveWindow ? accent.opacity(0.14) :
                     item.isNext ? primaryText.opacity(0.05) : .clear
                 )
         )
         .overlay(
             RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .stroke(
-                    item.isCurrent ? accent.opacity(0.45) :
+                    isActiveWindow ? accent.opacity(0.45) :
                     item.isNext ? primaryText.opacity(0.10) : .clear,
                     lineWidth: 1
                 )
@@ -833,10 +834,15 @@ struct PrayerView: View {
                 } label: {
                     ZStack {
                         Circle()
-                            .stroke(primaryText.opacity(0.10), lineWidth: 3.5)
+                            .stroke(
+                                dayItem.completedCount == 0
+                                    ? primaryText.opacity(0.14)
+                                    : primaryText.opacity(0.10),
+                                lineWidth: 3.5
+                            )
                             .frame(width: 34, height: 34)
 
-                        if dayItem.completedCount > 0 {
+                        if dayItem.completedCount > 0 && dayItem.progressFraction > 0 {
                             Circle()
                                 .trim(from: 0, to: dayItem.progressFraction)
                                 .stroke(

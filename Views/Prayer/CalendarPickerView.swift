@@ -168,11 +168,22 @@ struct CalendarPickerView: View {
                     )
                 }
 
+                // Compact single-line legend for date indicator dots
+                HStack(spacing: 10) {
+                    calendarLegendDot(color: Color(red: 0.831, green: 0.686, blue: 0.216), label: "Ramadan", textColor: secondaryText)
+                    calendarLegendDot(color: Color(red: 0.063, green: 0.725, blue: 0.506), label: "Fasted / Eid", textColor: secondaryText)
+                    calendarLegendDot(color: Color(red: 0.961, green: 0.620, blue: 0.043), label: "Qada", textColor: secondaryText)
+                    calendarLegendDot(color: Color(red: 0.220, green: 0.741, blue: 0.973), label: "Sunnah", textColor: secondaryText)
+                }
+                .padding(.horizontal, 20)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
                 // Subtle hint for vertical month swiping
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.up.and.down")
                         .font(.caption2)
-                    Text("Swipe up or down to browse months")
+                    Text("Use < / > or swipe up/down to browse months")
                         .font(.caption2)
                 }
                 .foregroundStyle(secondaryText.opacity(0.75))
@@ -219,12 +230,12 @@ struct CalendarPickerView: View {
 
                 Spacer()
 
-                // Up / Down Month Stepper Buttons
+                // < / > Month Stepper Buttons
                 HStack(spacing: 8) {
                     Button {
                         stepMonth(by: -1)
                     } label: {
-                        Image(systemName: "chevron.up")
+                        Image(systemName: "chevron.left")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(primaryText)
                             .frame(width: 34, height: 34)
@@ -235,7 +246,7 @@ struct CalendarPickerView: View {
                     Button {
                         stepMonth(by: 1)
                     } label: {
-                        Image(systemName: "chevron.down")
+                        Image(systemName: "chevron.right")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(primaryText)
                             .frame(width: 34, height: 34)
@@ -448,24 +459,87 @@ struct CalendarPickerView: View {
         return formatter
     }()
 
+    private func calendarLegendDot(color: Color, label: String, textColor: Color) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(color)
+                .frame(width: 5, height: 5)
+            Text(label)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(textColor)
+                .lineLimit(1)
+        }
+    }
+
     private func primaryMonthTitle(for monthStart: Date) -> String {
         let formatter = (calendarSystem == .western) ? Self.westernMonthFormatter : Self.hijriMonthFormatter
         return formatter.string(from: monthStart)
     }
 
     private func secondaryMonthSubtitle(for monthStart: Date) -> String {
+        let days = generateDaysInMonth(for: monthStart)
+        let lastDay = days.last ?? monthStart
+
         if calendarSystem == .western {
-            let adjusted = prayerManager.hijriAdjustedDate(for: monthStart)
-            return Self.hijriMonthFormatter.string(from: adjusted)
+            let startHijri = prayerManager.hijriAdjustedDate(for: monthStart)
+            let endHijri = prayerManager.hijriAdjustedDate(for: lastDay)
+            let startComps = prayerManager.hijriCalendar.dateComponents([.year, .month], from: startHijri)
+            let endComps = prayerManager.hijriCalendar.dateComponents([.year, .month], from: endHijri)
+
+            if startComps.year == endComps.year && startComps.month == endComps.month {
+                return Self.hijriMonthFormatter.string(from: startHijri)
+            } else if startComps.year == endComps.year {
+                let startMonthName = Self.hijriMonthNameOnlyFormatter.string(from: startHijri)
+                let endFull = Self.hijriMonthFormatter.string(from: endHijri)
+                return "\(startMonthName) – \(endFull)"
+            } else {
+                return "\(Self.hijriMonthFormatter.string(from: startHijri)) – \(Self.hijriMonthFormatter.string(from: endHijri))"
+            }
         } else {
             let realStart = prayerManager.gregorianCalendar.date(
                 byAdding: .day,
                 value: -prayerManager.hijriDayOffset,
                 to: monthStart
             ) ?? monthStart
-            return Self.westernMonthFormatter.string(from: realStart)
+            let realEnd = prayerManager.gregorianCalendar.date(
+                byAdding: .day,
+                value: -prayerManager.hijriDayOffset,
+                to: lastDay
+            ) ?? lastDay
+            let startComps = prayerManager.gregorianCalendar.dateComponents([.year, .month], from: realStart)
+            let endComps = prayerManager.gregorianCalendar.dateComponents([.year, .month], from: realEnd)
+
+            if startComps.year == endComps.year && startComps.month == endComps.month {
+                return Self.westernMonthFormatter.string(from: realStart)
+            } else if startComps.year == endComps.year {
+                let startMonthName = Self.westernMonthNameOnlyFormatter.string(from: realStart)
+                let endFull = Self.westernMonthFormatter.string(from: realEnd)
+                return "\(startMonthName) – \(endFull)"
+            } else {
+                return "\(Self.westernMonthFormatter.string(from: realStart)) – \(Self.westernMonthFormatter.string(from: realEnd))"
+            }
         }
     }
+
+    private static let hijriMonthNameOnlyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        var cal = Calendar(identifier: .islamicUmmAlQura)
+        cal.firstWeekday = 2
+        formatter.calendar = cal
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMMM"
+        return formatter
+    }()
+
+    private static let westernMonthNameOnlyFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
+        formatter.calendar = cal
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMMM"
+        return formatter
+    }()
 }
 
 #if DEBUG
