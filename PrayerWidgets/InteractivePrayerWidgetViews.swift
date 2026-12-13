@@ -218,28 +218,58 @@ struct InteractiveMediumPrayerCheckInView: View {
         return min(1.0, max(0.0, elapsed / total))
     }
 
+    private var activePrayerIconColor: Color {
+        switch entry.currentPrayer {
+        case .fajr, .isha: return Color(red: 0.78, green: 0.85, blue: 1.0)
+        case .sunrise: return Color(red: 1.0, green: 0.74, blue: 0.30)
+        case .dhuhr: return Color(red: 1.0, green: 0.88, blue: 0.54)
+        case .asr: return Color(red: 1.0, green: 0.78, blue: 0.42)
+        case .maghrib: return Color(red: 1.0, green: 0.58, blue: 0.30)
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
-            // LEFT COLUMN: Compact Summary (City, Current Prayer, Mini Solar Arc & Countdown)
+        HStack(spacing: 11) {
+            // LEFT COLUMN: Compact City + X/5 Logged Pill, Active Prayer + Icon, Shallow Arc & Next Countdown
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 3.5) {
-                    Image(systemName: "location.fill")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(accent)
-                    Text(entry.cityName)
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(secondaryText)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "location.fill")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(accent)
+                        Text(entry.cityName)
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+
+                    Text("\(loggedCount)/5 Logged")
+                        .font(.system(size: 9, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(loggedCount == 5 ? .black : accent)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            Capsule().fill(loggedCount == 5 ? accent : accent.opacity(isDark ? 0.20 : 0.14))
+                        )
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .fixedSize()
                 }
 
-                Spacer(minLength: 2)
+                Spacer(minLength: 4)
 
-                Text(entry.currentPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
-                    .foregroundStyle(primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+                HStack(spacing: 5) {
+                    Text(entry.currentPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+
+                    Image(systemName: entry.currentPrayer.systemIcon)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(activePrayerIconColor)
+                        .fixedSize()
+                }
 
                 WidgetSolarHorizonArc(
                     slot: entry.currentPrayer,
@@ -247,22 +277,17 @@ struct InteractiveMediumPrayerCheckInView: View {
                     accent: accent,
                     isDark: isDark
                 )
-                .frame(height: 22)
-                .padding(.vertical, 2)
+                .frame(height: 20)
+                .padding(.top, 3)
 
-                Spacer(minLength: 2)
+                Spacer(minLength: 4)
 
                 VStack(alignment: .leading, spacing: 1.5) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "clock.fill")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(accent)
-                        Text("Next: \(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(secondaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
+                    Text("Next: \(entry.nextPrayer.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))")
+                        .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
 
                     HStack(spacing: 3) {
                         if entry.nextPrayerTime > entry.date {
@@ -273,135 +298,119 @@ struct InteractiveMediumPrayerCheckInView: View {
                                 .minimumScaleFactor(0.75)
                         }
                         Text("· \(SharedPrayerCalculator.formattedTime(entry.nextPrayerTime, includePeriod: false))")
-                            .font(.system(size: 9.5, weight: .medium, design: .rounded).monospacedDigit())
+                            .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
                             .foregroundStyle(secondaryText)
                             .lineLimit(1)
                             .fixedSize()
                     }
                 }
             }
-            .frame(minWidth: 106, maxWidth: 106, maxHeight: .infinity, alignment: .leading)
+            .frame(minWidth: 104, maxWidth: 104, maxHeight: .infinity, alignment: .leading)
 
             Rectangle()
                 .fill(subtleBorder)
                 .frame(width: 0.75)
-                .padding(.vertical, 4)
+                .padding(.vertical, 3)
 
-            // RIGHT COLUMN: X/5 Logged Header + Spacious 5 Interactive Prayer Check-In Rows
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text("Today")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(secondaryText)
+            // RIGHT COLUMN: Clean 5-Prayer Interactive Checklist With Thin Row Dividers
+            VStack(spacing: 0) {
+                ForEach(Array(obligatoryRows.enumerated()), id: \.element.id) { index, row in
+                    let isFuture = row.time > entry.date
+                    let isDone = !isFuture && entry.completedToday.contains(row.slot.rawValue)
+                    let isCurrent = row.isCurrent
+                    let isNext = row.isNext
 
-                    Spacer(minLength: 4)
+                    Button(intent: TogglePrayerCompletionIntent(prayer: row.slot)) {
+                        HStack(spacing: 8) {
+                            ZStack {
+                                Circle()
+                                    .stroke(
+                                        isDone ? accent : secondaryText.opacity(isFuture ? 0.30 : 0.45),
+                                        lineWidth: 1.5
+                                    )
+                                    .frame(width: 16, height: 16)
 
-                    Text("\(loggedCount)/5 Logged")
-                        .font(.system(size: 9, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(loggedCount == 5 ? .black : accent)
-                        .padding(.horizontal, 6.5)
-                        .padding(.vertical, 2)
-                        .background(
-                            Capsule().fill(loggedCount == 5 ? accent : accent.opacity(isDark ? 0.18 : 0.14))
-                        )
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-
-                VStack(spacing: 2.5) {
-                    ForEach(obligatoryRows) { row in
-                        let isFuture = row.time > entry.date
-                        let isDone = !isFuture && entry.completedToday.contains(row.slot.rawValue)
-                        let isCurrent = row.isCurrent
-
-                        Button(intent: TogglePrayerCompletionIntent(prayer: row.slot)) {
-                            HStack(spacing: 7) {
-                                ZStack {
+                                if isDone {
                                     Circle()
-                                        .stroke(
-                                            isDone ? accent : secondaryText.opacity(isFuture ? 0.30 : 0.45),
-                                            lineWidth: 1.5
-                                        )
+                                        .fill(accent)
                                         .frame(width: 16, height: 16)
 
-                                    if isDone {
-                                        Circle()
-                                            .fill(accent)
-                                            .frame(width: 16, height: 16)
-
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 8.5, weight: .black))
-                                            .foregroundStyle(.black)
-                                    }
-                                }
-
-                                Text(row.slot.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
-                                    .font(.system(size: 12, weight: isCurrent ? .bold : .semibold, design: .rounded))
-                                    .foregroundStyle(
-                                        isCurrent ? primaryText :
-                                        isDone ? secondaryText : primaryText.opacity(0.92)
-                                    )
-                                    .strikethrough(isDone && !isCurrent, color: secondaryText.opacity(0.5))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.9)
-                                    .layoutPriority(2)
-
-                                if isCurrent {
-                                    Text("NOW")
-                                        .font(.system(size: 7, weight: .heavy, design: .rounded))
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 8.5, weight: .black))
                                         .foregroundStyle(.black)
-                                        .padding(.horizontal, 4.5)
-                                        .padding(.vertical, 1.5)
-                                        .background(accent, in: Capsule())
-                                        .fixedSize()
                                 }
+                            }
 
-                                Spacer(minLength: 6)
+                            Text(row.slot.displayName(on: entry.date, useJumuah: entry.showJumuahOnFridays))
+                                .font(.system(size: 12.5, weight: (isCurrent || isNext) ? .bold : .semibold, design: .rounded))
+                                .foregroundStyle(
+                                    isCurrent ? primaryText :
+                                    isDone ? secondaryText : primaryText.opacity(0.94)
+                                )
+                                .strikethrough(isDone && !isCurrent, color: secondaryText.opacity(0.5))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.88)
+                                .layoutPriority(2)
 
-                                Text(SharedPrayerCalculator.formattedTime(row.time, includePeriod: false))
-                                    .font(.system(size: 11.5, weight: isCurrent ? .bold : .semibold, design: .rounded).monospacedDigit())
-                                    .foregroundStyle(isCurrent ? accent : secondaryText)
-                                    .lineLimit(1)
+                            if isCurrent {
+                                Text("NOW")
+                                    .font(.system(size: 7.5, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(accent, in: Capsule())
+                                    .fixedSize()
+                            } else if isNext {
+                                Text("NEXT")
+                                    .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(accent)
+                                    .padding(.horizontal, 5.5)
+                                    .padding(.vertical, 1.5)
+                                    .background(accent.opacity(isDark ? 0.22 : 0.14), in: Capsule())
                                     .fixedSize()
                             }
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                    .fill(isCurrent ? accent.opacity(isDark ? 0.16 : 0.13) : .clear)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                    .stroke(isCurrent ? accent.opacity(0.40) : .clear, lineWidth: 0.7)
-                            )
-                            .contentShape(Rectangle())
+
+                            Spacer(minLength: 4)
+
+                            Text(SharedPrayerCalculator.formattedTime(row.time))
+                                .font(.system(size: 11.5, weight: isCurrent ? .bold : .semibold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(isCurrent ? accent : primaryText.opacity(0.88))
+                                .lineLimit(1)
+                                .fixedSize()
                         }
-                        .buttonStyle(.plain)
-                        .disabled(isFuture)
-                        .opacity(isFuture ? 0.45 : 1.0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isFuture)
+                    .opacity(isFuture ? 0.45 : 1.0)
+
+                    if index < obligatoryRows.count - 1 {
+                        Rectangle()
+                            .fill(subtleBorder)
+                            .frame(height: 0.6)
                     }
                 }
-                .frame(maxHeight: .infinity, alignment: .center)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 13)
         .padding(.vertical, 10)
         .containerBackground(for: .widget) {
             ZStack {
                 surfaceBase
                 RadialGradient(
-                    colors: [accent.opacity(isDark ? 0.18 : 0.12), .clear],
+                    colors: [accent.opacity(isDark ? 0.16 : 0.11), .clear],
                     center: .topLeading,
                     startRadius: 8,
-                    endRadius: 240
+                    endRadius: 230
                 )
             }
         }
     }
 }
 
-// MARK: - Compact Solar Horizon Arc for Medium Interactive Widget
+// MARK: - Shallow Low-Profile Solar Horizon Arc for Medium Interactive Widget
 
 private struct WidgetSolarHorizonArc: View {
     let slot: WidgetPrayerSlot
@@ -422,18 +431,18 @@ private struct WidgetSolarHorizonArc: View {
 
     private var orbColor: Color {
         switch slot {
-        case .fajr, .isha: return Color(red: 0.80, green: 0.85, blue: 1.0)
-        case .sunrise: return Color(red: 1.0, green: 0.78, blue: 0.38)
-        case .dhuhr: return Color(red: 1.0, green: 0.92, blue: 0.70)
-        case .asr: return Color(red: 1.0, green: 0.84, blue: 0.52)
-        case .maghrib: return Color(red: 1.0, green: 0.62, blue: 0.34)
+        case .fajr, .isha: return Color(red: 0.78, green: 0.85, blue: 1.0)
+        case .sunrise: return Color(red: 1.0, green: 0.68, blue: 0.25)
+        case .dhuhr: return Color(red: 1.0, green: 0.88, blue: 0.54)
+        case .asr: return Color(red: 1.0, green: 0.78, blue: 0.42)
+        case .maghrib: return Color(red: 1.0, green: 0.58, blue: 0.30)
         }
     }
 
     private func arcPoint(t: Double, size: CGSize) -> CGPoint {
-        let edge: CGFloat = 5
-        let rise: CGFloat = max(12, size.height - 10)
-        let baseY: CGFloat = size.height - 4
+        let edge: CGFloat = 4
+        let rise: CGFloat = min(11, max(7, size.height - 8))
+        let baseY: CGFloat = size.height - 3
         let x = edge + (size.width - edge * 2) * CGFloat(t)
         let y = baseY - rise * CGFloat(4 * t * (1 - t))
         return CGPoint(x: x, y: y)
@@ -448,7 +457,7 @@ private struct WidgetSolarHorizonArc: View {
             let orbPos = arcPoint(t: orbT, size: size)
 
             ZStack {
-                // Full dashed horizon track
+                // Full shallow horizon track
                 Path { path in
                     for k in 0...32 {
                         let pt = arcPoint(t: Double(k) / 32.0, size: size)
@@ -456,8 +465,8 @@ private struct WidgetSolarHorizonArc: View {
                     }
                 }
                 .stroke(
-                    (isDark ? Color.white : Color.black).opacity(0.18),
-                    style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2.5, 3])
+                    (isDark ? Color.white : Color.black).opacity(0.16),
+                    style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
                 )
 
                 // Elapsed illuminated arc
@@ -470,7 +479,7 @@ private struct WidgetSolarHorizonArc: View {
                 }
                 .stroke(
                     LinearGradient(
-                        colors: [accent.opacity(0.35), accent],
+                        colors: [orbColor.opacity(0.28), orbColor],
                         startPoint: .leading,
                         endPoint: .trailing
                     ),
@@ -480,13 +489,13 @@ private struct WidgetSolarHorizonArc: View {
                 // Soft glowing solar/lunar orb
                 Circle()
                     .fill(orbColor.opacity(0.35))
-                    .frame(width: 14, height: 14)
+                    .frame(width: 13, height: 13)
                     .position(orbPos)
 
                 Circle()
                     .fill(orbColor)
                     .frame(width: 6.5, height: 6.5)
-                    .shadow(color: orbColor.opacity(0.8), radius: 3)
+                    .shadow(color: orbColor.opacity(0.85), radius: 3)
                     .position(orbPos)
             }
         }
