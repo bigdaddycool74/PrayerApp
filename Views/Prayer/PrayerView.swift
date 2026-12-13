@@ -158,15 +158,26 @@ struct PrayerView: View {
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let now = context.date
-                let isFasting = prayerManager.isFastingDay(now)
-                let isSuhoorMode = isFasting && prayerManager.nextUpcomingPrayer == .fajr
-                let isIftarMode = isFasting
-                    && now < prayerManager.todayMaghribTimestamp
+                let nextTimestamp = prayerManager.normalizedToMinute(prayerManager.nextPrayerTimestamp)
+                let maghribTimestamp = prayerManager.normalizedToMinute(prayerManager.todayMaghribTimestamp)
+                let isSuhoorMode = prayerManager.isFastingDay(nextTimestamp)
+                    && prayerManager.nextUpcomingPrayer == .fajr
+                let isIftarMode = prayerManager.isFastingDay(now)
+                    && now < maghribTimestamp
                     && [.fajr, .sunrise, .dhuhr, .asr].contains(prayerManager.currentActivePrayer)
 
+                let resolvedSuhoorTimestamp: Date = {
+                    if prayerManager.gregorianCalendar.isDate(nextTimestamp, inSameDayAs: prayerManager.selectedDate),
+                       let fajrRowTime = prayerManager.dailySchedule.first(where: { $0.slot == .fajr })?.time {
+                        return fajrRowTime
+                    }
+                    return prayerManager.scheduleItems(for: nextTimestamp)
+                        .first(where: { $0.slot == .fajr })?.time ?? nextTimestamp
+                }()
+
                 let targetTimestamp: Date = isIftarMode
-                    ? prayerManager.todayMaghribTimestamp
-                    : prayerManager.nextPrayerTimestamp
+                    ? maghribTimestamp
+                    : (isSuhoorMode ? resolvedSuhoorTimestamp : nextTimestamp)
                 let countdown = formattedCountdown(until: targetTimestamp, now: now)
                 let highlightColor = (isSuhoorMode || isIftarMode) ? warmGold : accent
 

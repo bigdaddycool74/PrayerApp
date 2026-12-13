@@ -192,9 +192,10 @@ final class LiveActivityManager: ObservableObject {
 
         let now = Date()
         let nextSlot = prayerManager.nextUpcomingPrayer
-        let nextTime = prayerManager.nextPrayerTimestamp > now
-            ? prayerManager.nextPrayerTimestamp
-            : now.addingTimeInterval(25 * 60)
+        let normalizedNext = prayerManager.normalizedToMinute(prayerManager.nextPrayerTimestamp)
+        let nextTime = normalizedNext > now
+            ? normalizedNext
+            : prayerManager.normalizedToMinute(now.addingTimeInterval(25 * 60))
 
         let isFasting = prayerManager.isFastingDay(nextTime)
         let (label, fastingHighlight) = resolvedLabel(

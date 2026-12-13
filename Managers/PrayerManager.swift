@@ -552,18 +552,25 @@ final class PrayerManager: ObservableObject {
         dailySchedule = scheduleItems(for: selectedDate)
     }
 
+    /// Normalizes a prayer timestamp to the exact start of its minute (`second = 0`)
+    /// so the Hero Card, schedule list, and Live Activity never drift by 1 minute.
+    func normalizedToMinute(_ date: Date) -> Date {
+        let comps = gregorianCalendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        return gregorianCalendar.date(from: comps) ?? date
+    }
+
     /// Computes the 6 schedule items for any arbitrary `Date` (used by both the UI and `NotificationManager`).
     func scheduleItems(for date: Date) -> [ScheduledPrayerItem] {
         guard let times = prayerTimes(for: date) else { return [] }
         let isToday = gregorianCalendar.isDateInToday(date)
 
         let rawMap: [(PrayerSlot, Date)] = [
-            (.fajr, times.fajr),
-            (.sunrise, times.sunrise),
-            (.dhuhr, times.dhuhr),
-            (.asr, times.asr),
-            (.maghrib, times.maghrib),
-            (.isha, times.isha)
+            (.fajr, normalizedToMinute(times.fajr)),
+            (.sunrise, normalizedToMinute(times.sunrise)),
+            (.dhuhr, normalizedToMinute(times.dhuhr)),
+            (.asr, normalizedToMinute(times.asr)),
+            (.maghrib, normalizedToMinute(times.maghrib)),
+            (.isha, normalizedToMinute(times.isha))
         ]
 
         return rawMap.map { slot, time in
@@ -578,7 +585,7 @@ final class PrayerManager: ObservableObject {
 
     private func updateLiveHeroState(now: Date) {
         guard let todayTimes = prayerTimes(for: now) else { return }
-        todayMaghribTimestamp = todayTimes.maghrib
+        todayMaghribTimestamp = normalizedToMinute(todayTimes.maghrib)
 
         let currentAdhan = todayTimes.currentPrayer(at: now)
         let nextAdhan = todayTimes.nextPrayer(at: now)
@@ -589,21 +596,21 @@ final class PrayerManager: ObservableObject {
             currentActivePrayer = .isha
         }
 
-        var windowStart: Date = todayTimes.isha
+        var windowStart: Date = normalizedToMinute(todayTimes.isha)
         if let currentAdhan {
-            windowStart = todayTimes.time(for: currentAdhan)
+            windowStart = normalizedToMinute(todayTimes.time(for: currentAdhan))
         } else if let yesterday = gregorianCalendar.date(byAdding: .day, value: -1, to: now),
                   let yesterdayTimes = prayerTimes(for: yesterday) {
-            windowStart = yesterdayTimes.isha
+            windowStart = normalizedToMinute(yesterdayTimes.isha)
         }
 
         if let nextAdhan, let nextSlot = PrayerSlot(from: nextAdhan) {
             nextUpcomingPrayer = nextSlot
-            nextPrayerTimestamp = todayTimes.time(for: nextAdhan)
+            nextPrayerTimestamp = normalizedToMinute(todayTimes.time(for: nextAdhan))
         } else if let tomorrow = gregorianCalendar.date(byAdding: .day, value: 1, to: now),
                   let tomorrowTimes = prayerTimes(for: tomorrow) {
             nextUpcomingPrayer = .fajr
-            nextPrayerTimestamp = tomorrowTimes.fajr
+            nextPrayerTimestamp = normalizedToMinute(tomorrowTimes.fajr)
         }
 
         let remainingSeconds = max(0, Int(nextPrayerTimestamp.timeIntervalSince(now)))
