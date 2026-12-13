@@ -2049,7 +2049,6 @@ struct QuranReaderView: View {
                     quarterJuzPacingPill(
                         isDark: isDark,
                         primaryText: primaryText,
-                        border: border,
                         accent: accent
                     )
                     .padding(.top, 92)
@@ -2066,7 +2065,6 @@ struct QuranReaderView: View {
                         autoScrollControlPill(
                             isDark: isDark,
                             primaryText: primaryText,
-                            border: border,
                             accent: accent
                         )
                         .padding(.horizontal, 16)
@@ -2414,7 +2412,6 @@ struct QuranReaderView: View {
     private func quarterJuzPacingPill(
         isDark: Bool,
         primaryText: Color,
-        border: Color,
         accent: Color
     ) -> some View {
         let mins = quarterJuzRemainingSeconds / 60
@@ -2975,7 +2972,6 @@ struct QuranReaderView: View {
     private func autoScrollControlPill(
         isDark: Bool,
         primaryText: Color,
-        border: Color,
         accent: Color
     ) -> some View {
         let fg = isDark ? Color.white : primaryText

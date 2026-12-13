@@ -141,8 +141,7 @@ struct AdhkarView: View {
                                                     card: card,
                                                     primaryText: primaryText,
                                                     secondaryText: secondaryText,
-                                                    border: border,
-                                                    accent: accent
+                                                    border: border
                                                 )
                                             }
                                         }
@@ -192,8 +191,7 @@ struct AdhkarView: View {
         card: Color,
         primaryText: Color,
         secondaryText: Color,
-        border: Color,
-        accent: Color
+        border: Color
     ) -> some View {
         let current = count(for: item)
         let isDone = current >= item.targetCount

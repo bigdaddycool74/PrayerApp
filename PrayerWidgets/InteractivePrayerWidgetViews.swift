@@ -195,14 +195,6 @@ struct InteractiveMediumPrayerCheckInView: View {
         isDark ? .white : Color(red: 0.07, green: 0.09, blue: 0.12)
     }
 
-    private var secondaryText: Color {
-        isDark ? .white.opacity(0.62) : Color(red: 0.35, green: 0.40, blue: 0.47)
-    }
-
-    private var subtleBorder: Color {
-        isDark ? .white.opacity(0.09) : .black.opacity(0.08)
-    }
-
     private var obligatoryRows: [WidgetPrayerRow] {
         entry.rows.filter { $0.slot.isObligatory }
     }
@@ -291,7 +283,6 @@ struct InteractiveMediumPrayerCheckInView: View {
                 WidgetSolarHorizonArc(
                     slot: entry.currentPrayer,
                     progress: windowProgress,
-                    accent: accent,
                     isDark: isDark
                 )
                 .frame(height: 20)
@@ -445,7 +436,6 @@ struct InteractiveMediumPrayerCheckInView: View {
 private struct WidgetSolarHorizonArc: View {
     let slot: WidgetPrayerSlot
     let progress: Double
-    let accent: Color
     let isDark: Bool
 
     private var slotIndex: Int {
