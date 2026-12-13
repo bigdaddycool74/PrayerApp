@@ -280,7 +280,7 @@ struct InteractiveMediumPrayerCheckInView: View {
                     }
                 }
             }
-            .frame(width: 106, maxHeight: .infinity, alignment: .leading)
+            .frame(minWidth: 106, maxWidth: 106, maxHeight: .infinity, alignment: .leading)
 
             Rectangle()
                 .fill(subtleBorder)
