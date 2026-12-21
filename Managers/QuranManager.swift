@@ -444,16 +444,8 @@ final class QuranManager: ObservableObject {
 
     // MARK: - Daily Wird & Khatmah Tracking
 
-    private static let wirdDayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
     static func wirdDateKey(for date: Date) -> String {
-        wirdDayFormatter.string(from: date)
+        SharedPrayerCalculator.dayKeyString(for: date)
     }
 
     /// Manually logs +1 page read (e.g., from a physical Mushaf) in `DailyWirdSheet`.

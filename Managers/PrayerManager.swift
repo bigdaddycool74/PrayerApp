@@ -272,24 +272,10 @@ final class PrayerManager: ObservableObject {
 
     // MARK: - Formatters
 
-    private lazy var timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
-        return formatter
-    }()
-
     private lazy var gregorianDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = gregorianCalendar
         formatter.dateFormat = "EEE, MMM d, yyyy"
-        return formatter
-    }()
-
-    private lazy var hijriDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.calendar = hijriCalendar
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "d MMMM yyyy 'AH'"
         return formatter
     }()
 
@@ -360,7 +346,7 @@ final class PrayerManager: ObservableObject {
 
     /// Formatted Umm al-Qura Hijri date string for any `date` (applying `hijriDayOffset`).
     func formattedHijriDate(for date: Date) -> String {
-        hijriDateFormatter.string(from: hijriAdjustedDate(for: date))
+        SharedPrayerCalculator.hijriDateString(for: date, dayOffset: hijriDayOffset)
     }
 
     /// Formatted Umm al-Qura Hijri date string (e.g., "3 Rajab 1448 AH") with moon-sighting offset applied.
@@ -412,7 +398,7 @@ final class PrayerManager: ObservableObject {
 
     /// Formats a prayer `Date` to local short time (e.g. "5:18 AM").
     func formattedTime(_ date: Date) -> String {
-        timeFormatter.string(from: date)
+        SharedPrayerCalculator.formattedTime(date)
     }
 
     // MARK: - Prayer Completion Tracking (5 Daily Prayers — Past & Present Only)

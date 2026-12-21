@@ -114,9 +114,9 @@ final class LiveActivityManager: ObservableObject {
             return
         }
 
-        // First clean up any expired activities (Date() > dismissAt)
+        // First clean up any expired activities (using the latest updated content state dismissAt)
         for activity in Activity<PrayerActivityAttributes>.activities {
-            if now > activity.attributes.dismissAt {
+            if now > activity.content.state.dismissAt {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
         }
@@ -146,10 +146,12 @@ final class LiveActivityManager: ObservableObject {
 
         let content = ActivityContent(state: state, staleDate: target.dismissAt)
 
-        // Reuse existing activity for the same prayerTime (avoiding duplicates)
+        // Reuse existing non-expired activity for the same prayerTime (avoiding duplicates)
         var matchedExisting = false
         for activity in Activity<PrayerActivityAttributes>.activities {
-            let samePrayer = abs(activity.attributes.prayerTime.timeIntervalSince(target.prayerTime)) < 60
+            let isExpired = now > activity.content.state.dismissAt
+            let samePrayer = !isExpired
+                && abs(activity.attributes.prayerTime.timeIntervalSince(target.prayerTime)) < 60
                 && !activity.content.state.isPreview
             if samePrayer && !matchedExisting {
                 matchedExisting = true

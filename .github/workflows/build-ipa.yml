@@ -208,7 +208,7 @@ jobs:
 
           rm -rf vps-deploy
           mkdir -p vps-deploy/ipas
-          cp PrayerApp.ipa "vps-deploy/ipas/PrayerApp-${SHORT_VER}.ipa"
+          cp PrayerApp.ipa "vps-deploy/ipas/PrayerApp.ipa"
 
           HAS_ICON=false
           for f in $(find Assets.xcassets -path "*AppIcon.appiconset/*.png" 2>/dev/null); do
@@ -236,13 +236,13 @@ jobs:
               "localizedDescription": "Prayer times, Athan, Qibla direction, and Quran.",
               "version": ver,
               "versionDate": datetime.date.today().isoformat(),
-              "downloadURL": f"{base}/ipas/PrayerApp-{ver}.ipa",
+              "downloadURL": f"{base}/ipas/PrayerApp.ipa",
               "size": int(os.environ["IPA_SIZE"]),
               "versions": [{
                   "version": ver,
                   "buildVersion": os.environ["BUILD_VER"],
                   "date": datetime.date.today().isoformat(),
-                  "downloadURL": f"{base}/ipas/PrayerApp-{ver}.ipa",
+                  "downloadURL": f"{base}/ipas/PrayerApp.ipa",
                   "size": int(os.environ["IPA_SIZE"]),
               }],
           }

@@ -51,7 +51,7 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 final class ThemeManager: ObservableObject {
     /// Semantic incremental version number.
     static let appVersion: String = {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.32"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.33"
     }()
 
     static let buildNumber: String = {
