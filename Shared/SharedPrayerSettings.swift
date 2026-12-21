@@ -835,6 +835,10 @@ enum SharedPrayerCalculator {
         return (hijriDayFormatter.string(from: adjusted), hijriMonthYearFormatter.string(from: adjusted))
     }
 
+    static func hijriMonthYearString(for adjustedDate: Date) -> String {
+        hijriMonthYearFormatter.string(from: adjustedDate)
+    }
+
     /// Evaluates whether a Gregorian `date` (with `dayOffset` applied to its Hijri date)
     /// matches any enabled Islamic calendar event.
     static func hijriEvent(

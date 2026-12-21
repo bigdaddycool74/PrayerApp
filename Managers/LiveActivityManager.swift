@@ -269,9 +269,19 @@ final class LiveActivityManager: ObservableObject {
         let leadSec = Double(leadMinutes * 60)
         let postSec = Double(postMinutes * 60)
 
-        var items: [(PrayerSlot, Date)] = prayerManager.scheduleItems(for: now)
-            .filter { $0.slot.isObligatoryPrayer }
-            .map { ($0.slot, $0.time) }
+        var items: [(PrayerSlot, Date)] = []
+
+        // Include yesterday's Isha so a post-prayer window crossing midnight isn't cut off early.
+        if let yesterday = prayerManager.gregorianCalendar.date(byAdding: .day, value: -1, to: now),
+           let yesterdayIsha = prayerManager.scheduleItems(for: yesterday).first(where: { $0.slot == .isha }) {
+            items.append((.isha, yesterdayIsha.time))
+        }
+
+        items.append(contentsOf:
+            prayerManager.scheduleItems(for: now)
+                .filter { $0.slot.isObligatoryPrayer }
+                .map { ($0.slot, $0.time) }
+        )
 
         if let tomorrow = prayerManager.gregorianCalendar.date(byAdding: .day, value: 1, to: now) {
             if let tomorrowFajr = prayerManager.scheduleItems(for: tomorrow).first(where: { $0.slot == .fajr }) {

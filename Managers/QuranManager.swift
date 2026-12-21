@@ -442,6 +442,45 @@ final class QuranManager: ObservableObject {
         persistBookmarks()
     }
 
+    // MARK: - Search Normalization
+
+    /// Lightweight normalization folding diacritics/tashkeel and unifying Arabic letter variants
+    /// (أ/إ/آ/ٱ → ا, ة → ه, ى → ي) so Arabic and English Surah queries match forgivingly.
+    nonisolated static func normalizedSearchText(_ input: String) -> String {
+        let folded = input
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+
+        var output = String.UnicodeScalarView()
+        output.reserveCapacity(folded.unicodeScalars.count)
+
+        for scalar in folded.unicodeScalars {
+            let v = scalar.value
+            // Strip Arabic combining marks / tashkeel, tatweel (0640), superscript alef (0670), and Quranic annotation marks
+            if (0x0610...0x061A).contains(v)
+                || (0x064B...0x065F).contains(v)
+                || v == 0x0640
+                || v == 0x0670
+                || (0x06D6...0x06ED).contains(v)
+                || scalar.properties.generalCategory == .nonspacingMark {
+                continue
+            }
+
+            switch scalar {
+            case "أ", "إ", "آ", "ٱ":
+                output.append("ا")
+            case "ة":
+                output.append("ه")
+            case "ى":
+                output.append("ي")
+            default:
+                output.append(scalar)
+            }
+        }
+
+        return String(output)
+    }
+
     // MARK: - Daily Wird & Khatmah Tracking
 
     static func wirdDateKey(for date: Date) -> String {

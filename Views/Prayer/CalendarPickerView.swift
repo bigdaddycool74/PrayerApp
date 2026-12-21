@@ -449,16 +449,6 @@ struct CalendarPickerView: View {
         return formatter
     }()
 
-    private static let hijriMonthFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        var cal = Calendar(identifier: .islamicUmmAlQura)
-        cal.firstWeekday = 2
-        formatter.calendar = cal
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "MMMM yyyy 'AH'"
-        return formatter
-    }()
-
     private func calendarLegendDot(color: Color, label: String, textColor: Color) -> some View {
         HStack(spacing: 4) {
             Circle()
@@ -472,8 +462,10 @@ struct CalendarPickerView: View {
     }
 
     private func primaryMonthTitle(for monthStart: Date) -> String {
-        let formatter = (calendarSystem == .western) ? Self.westernMonthFormatter : Self.hijriMonthFormatter
-        return formatter.string(from: monthStart)
+        if calendarSystem == .western {
+            return Self.westernMonthFormatter.string(from: monthStart)
+        }
+        return SharedPrayerCalculator.hijriMonthYearString(for: monthStart)
     }
 
     private func secondaryMonthSubtitle(for monthStart: Date) -> String {
@@ -487,13 +479,13 @@ struct CalendarPickerView: View {
             let endComps = prayerManager.hijriCalendar.dateComponents([.year, .month], from: endHijri)
 
             if startComps.year == endComps.year && startComps.month == endComps.month {
-                return Self.hijriMonthFormatter.string(from: startHijri)
+                return SharedPrayerCalculator.hijriMonthYearString(for: startHijri)
             } else if startComps.year == endComps.year {
                 let startMonthName = Self.hijriMonthNameOnlyFormatter.string(from: startHijri)
-                let endFull = Self.hijriMonthFormatter.string(from: endHijri)
+                let endFull = SharedPrayerCalculator.hijriMonthYearString(for: endHijri)
                 return "\(startMonthName) – \(endFull)"
             } else {
-                return "\(Self.hijriMonthFormatter.string(from: startHijri)) – \(Self.hijriMonthFormatter.string(from: endHijri))"
+                return "\(SharedPrayerCalculator.hijriMonthYearString(for: startHijri)) – \(SharedPrayerCalculator.hijriMonthYearString(for: endHijri))"
             }
         } else {
             let realStart = prayerManager.gregorianCalendar.date(
